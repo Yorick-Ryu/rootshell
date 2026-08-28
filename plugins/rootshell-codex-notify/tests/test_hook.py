@@ -62,7 +62,7 @@ class HookTests(unittest.TestCase):
 
     def test_main_is_fail_open_for_invalid_input(self):
         with patch.object(HOOK.sys, "stdin", io.StringIO("not-json")):
-            self.assertEqual(HOOK.main(), 0)
+            self.assertEqual(HOOK.hook_main(), 0)
 
 
 if __name__ == "__main__":

@@ -64,7 +64,7 @@ struct CodexCompletionPushSettingsView: View {
                         UIPasteboard.general.string = command
                         copied = true
                     } label: {
-                        Label(copied ? "Copied" : "Copy Configuration Command",
+                        Label(copied ? "Copied" : "Copy Setup Command",
                               systemImage: copied ? "checkmark" : "doc.on.doc")
                     }
                     .themedRow()
@@ -79,7 +79,7 @@ struct CodexCompletionPushSettingsView: View {
                 } header: {
                     Text("Codex Setup")
                 } footer: {
-                    Text("Install and trust the Rootshell Codex Notify plugin on the remote host, then run this command there. The command contains a secret that can only send completion notifications to this installation of Rootshell.")
+                    Text("Run this command once on the remote host. It downloads the Rootshell hook over HTTPS, installs it as an asynchronous Codex Stop hook, trusts that exact hook definition, saves the device-scoped send token, and sends a test notification. The command contains a secret that can only send completion notifications to this installation of Rootshell.")
                 }
             }
 

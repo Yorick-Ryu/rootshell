@@ -19,6 +19,7 @@ final class CodexCompletionPushManager: ObservableObject {
 
     private static let logger = Logger(subsystem: "com.rootshell", category: "CodexCompletionPush")
     nonisolated static let productionGatewayURL = "https://push.rootshell.com"
+    nonisolated static let installerURL = "https://raw.githubusercontent.com/Yorick-Ryu/rootshell/feature/async-codex-completion-push/plugins/rootshell-codex-notify/scripts/rootshell_codex_notify.py"
     private var deviceToken: String?
 
     private init() {
@@ -41,9 +42,15 @@ final class CodexCompletionPushManager: ObservableObject {
         guard let data = try? JSONEncoder().encode(HookConfiguration(
             gatewayUrl: gatewayURL.absoluteString,
             token: token
-        )), let config = String(data: data, encoding: .utf8) else { return nil }
-        let shellQuotedConfig = config.replacingOccurrences(of: "'", with: "'\"'\"'")
-        return "install -d -m 700 ~/.codex/rootshell-notify && printf '%s\\n' '\(shellQuotedConfig)' > ~/.codex/rootshell-notify/config.json && chmod 600 ~/.codex/rootshell-notify/config.json"
+        )) else { return nil }
+        let encodedConfig = data.base64EncodedString()
+        let script = "~/.codex/rootshell-notify/rootshell_codex_notify.py"
+        return [
+            "install -d -m 700 ~/.codex/rootshell-notify",
+            "curl --fail --silent --show-error --location --proto '=https' '\(Self.installerURL)' -o \(script)",
+            "chmod 700 \(script)",
+            "python3 \(script) --install-config-base64 '\(encodedConfig)' --send-test",
+        ].joined(separator: " && ")
     }
 
     func setEnabled(_ enabled: Bool) async {
