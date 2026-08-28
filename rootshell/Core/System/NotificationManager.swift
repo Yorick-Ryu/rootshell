@@ -50,6 +50,7 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
     // Terminal notification category (matches macOS Ghostty)
     nonisolated private static let terminalNotificationCategory = "com.rootshell.terminalNotification"
     private static let terminalNotificationActionShow = "com.rootshell.terminalNotification.Show"
+    nonisolated private static let codexCompletionCategory = "com.rootshell.codexCompletion"
 
     // Fixed delay of 60 seconds before showing notification
     private let notificationDelay: TimeInterval = 60
@@ -204,6 +205,13 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
             options: [.customDismissAction]
         )
 
+        let codexCompletionCategory = UNNotificationCategory(
+            identifier: Self.codexCompletionCategory,
+            actions: [],
+            intentIdentifiers: [],
+            options: []
+        )
+
         // MCP approval notification category
         let mcpApproveAction = UNNotificationAction(
             identifier: "MCP_APPROVE",
@@ -225,7 +233,12 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
         )
 
         // Register all categories
-        notificationCenter.setNotificationCategories([sshReminderCategory, terminalCategory, mcpApprovalCategory])
+        notificationCenter.setNotificationCategories([
+            sshReminderCategory,
+            terminalCategory,
+            mcpApprovalCategory,
+            codexCompletionCategory
+        ])
         logger.debug("Registered notification categories")
     }
 

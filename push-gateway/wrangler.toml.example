@@ -1,0 +1,17 @@
+name = "rootshell-push-gateway"
+main = "src/index.js"
+compatibility_date = "2026-08-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rootshell-push"
+database_id = "replace-me"
+
+[[kv_namespaces]]
+binding = "APNS_TOKEN_CACHE"
+id = "replace-me"
+
+[vars]
+APNS_ALLOWED_TOPICS = "com.kk2.rootshell,com.kk2.rootshell.cn"
+
+# Add APNS_KEY_ID, APNS_TEAM_ID, and APNS_PRIVATE_KEY with `wrangler secret put`.

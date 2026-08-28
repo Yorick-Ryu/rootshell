@@ -1,0 +1,17 @@
+{
+  "name": "rootshell-codex-notify",
+  "version": "0.1.0",
+  "description": "Send an asynchronous Rootshell notification when a Codex turn stops.",
+  "author": {
+    "name": "Rootshell contributors"
+  },
+  "interface": {
+    "displayName": "Rootshell Codex Notify",
+    "shortDescription": "Notify Rootshell when a Codex turn ends.",
+    "longDescription": "Runs a fail-open asynchronous Stop hook that sends a completion event to the Rootshell push gateway.",
+    "developerName": "Rootshell contributors",
+    "category": "Productivity",
+    "capabilities": ["hooks"],
+    "defaultPrompt": "Help me configure Rootshell Codex completion notifications."
+  }
+}

@@ -123,6 +123,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         didReceiveRemoteNotification userInfo: [AnyHashable: Any],
         fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
+        if userInfo["rootshell_kind"] as? String == "codex_completion" {
+            completionHandler(.noData)
+            return
+        }
+
         // Best-effort deferral: if the process survives until unlock, the observer
         // fires and we sync immediately. If iOS kills the process first, the observer
         // is lost — but RootShellApp.onChange(scenePhase: .active) calls syncNow()
@@ -149,6 +154,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         Self.logger.info("Registered for remote notifications")
+        #if !targetEnvironment(macCatalyst) && !os(visionOS)
+        Task { @MainActor in
+            await CodexCompletionPushManager.shared.receivedAPNsDeviceToken(deviceToken)
+        }
+        #endif
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {

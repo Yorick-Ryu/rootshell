@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3 \"${PLUGIN_ROOT}/scripts/rootshell_codex_notify.py\"",
+            "async": true,
+            "timeout": 15,
+            "statusMessage": "Notifying Rootshell"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -21,6 +21,9 @@ struct CodingAgentSettingsView: View {
     private var usageTrackingEnabled = true
     @AppStorage(AgentNotificationPolicy.storageKey)
     private var agentNotificationPolicy = AgentNotificationPolicy.blockedOnly.rawValue
+    #if !targetEnvironment(macCatalyst) && !os(visionOS)
+    @ObservedObject private var codexCompletionPush = CodexCompletionPushManager.shared
+    #endif
 
     var body: some View {
         List {
@@ -69,6 +72,24 @@ struct CodingAgentSettingsView: View {
                 }
                 .disabled(!agentDetectionEnabled)
                 .themedRow()
+
+                #if !targetEnvironment(macCatalyst) && !os(visionOS)
+                NavigationLink {
+                    CodexCompletionPushSettingsView()
+                } label: {
+                    HStack(spacing: 12) {
+                        SettingsIcon(systemName: "bell.badge.waveform")
+                        Text("Remote Codex Notifications")
+                        Spacer()
+                        Text(codexCompletionPush.isEnabled
+                             ? String(localized: "On")
+                             : String(localized: "Off"))
+                            .foregroundColor(.secondary)
+                            .font(.subheadline)
+                    }
+                }
+                .themedRow()
+                #endif
             } header: {
                 Text("Attention & Notifications")
             } footer: {

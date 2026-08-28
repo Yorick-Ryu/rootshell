@@ -958,6 +958,74 @@ class KeychainManager {
         }
     }
 
+    // MARK: - Codex Completion Push Token
+
+    private nonisolated var codexCompletionPushService: String {
+        "com.rootshell.codex-completion-push"
+    }
+
+    /// Stores the device-scoped token used by a remote Codex Stop hook. The
+    /// token is deliberately this-device-only: copying it to another Apple
+    /// device would route that device's hooks to the wrong APNs registration.
+    nonisolated func saveCodexCompletionPushToken(_ token: String) throws {
+        guard let data = token.data(using: .utf8) else {
+            throw KeychainError.dataConversionFailed
+        }
+        let lookup: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: codexCompletionPushService,
+            kSecAttrAccount as String: "device",
+            kSecAttrAccessGroup as String: accessGroup
+        ]
+        let insert = lookup.merging([
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecAttrSynchronizable as String: false
+        ]) { _, new in new }
+        let status = SecItemAdd(insert as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            let updateStatus = SecItemUpdate(
+                lookup as CFDictionary,
+                [kSecValueData as String: data] as CFDictionary
+            )
+            guard updateStatus == errSecSuccess else {
+                throw KeychainError.unexpectedStatus(updateStatus)
+            }
+            return
+        }
+        guard status == errSecSuccess else {
+            throw KeychainError.unexpectedStatus(status)
+        }
+    }
+
+    nonisolated func loadCodexCompletionPushToken() -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: codexCompletionPushService,
+            kSecAttrAccount as String: "device",
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+            kSecAttrAccessGroup as String: accessGroup
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    nonisolated func deleteCodexCompletionPushToken() throws {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: codexCompletionPushService,
+            kSecAttrAccount as String: "device",
+            kSecAttrAccessGroup as String: accessGroup
+        ]
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw KeychainError.unexpectedStatus(status)
+        }
+    }
+
     // MARK: - Scrollback Encryption Key Storage
 
     private let scrollbackEncryptionService = "com.ghostty.scrollback.encryptionkey"
