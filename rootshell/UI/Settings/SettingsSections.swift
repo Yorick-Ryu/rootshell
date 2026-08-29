@@ -1387,6 +1387,9 @@ struct SettingsPrivacySection: View {
 struct SettingsNotificationsSection: View {
     @ObservedObject var notificationManager = NotificationManager.shared
     @ObservedObject var soundManager = SoundManager.shared
+    #if !targetEnvironment(macCatalyst) && !os(visionOS)
+    @ObservedObject private var codexCompletionPush = CodexCompletionPushManager.shared
+    #endif
     @AppStorage(AgentAttentionSettings.detectionEnabledKey) private var agentDetectionEnabled: Bool = true
     @AppStorage(AgentNotificationPolicy.storageKey)
     private var agentNotificationPolicy = AgentNotificationPolicy.blockedOnly.rawValue
@@ -1479,6 +1482,24 @@ struct SettingsNotificationsSection: View {
                         .foregroundColor(.secondary)
                         .themedRow()
                 }
+
+                #if !targetEnvironment(macCatalyst) && !os(visionOS)
+                NavigationLink {
+                    CodexCompletionPushSettingsView()
+                } label: {
+                    HStack(spacing: 12) {
+                        SettingsIcon(systemName: "bell.badge.waveform")
+                        Text("Remote Codex Notifications")
+                        Spacer()
+                        Text(codexCompletionPush.isEnabled
+                             ? String(localized: "On")
+                             : String(localized: "Off"))
+                            .foregroundColor(.secondary)
+                            .font(.subheadline)
+                    }
+                }
+                .themedRow()
+                #endif
 
                 // Same @AppStorage key as the Command Detection screen, so
                 // both entry points always show the same policy.

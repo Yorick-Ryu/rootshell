@@ -474,17 +474,27 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
             }
         }
 
-        // A remote Codex notification carries tmux's remote pane identity. Its
-        // surface UUID is the SSH gateway, not the locally projected pane, so
-        // keep it only as the owning-gateway discriminator.
-        if categoryId == Self.codexCompletionCategory,
-           let tmuxPaneID = Self.parseTmuxPaneID(userInfo["tmux_pane_id"]) {
-            let gatewayUUID = (userInfo["surface_id"] as? String).flatMap(UUID.init(uuidString:))
-            Task { @MainActor in
-                TerminalNotificationNavigationCoordinator.shared.route(
-                    tmuxPaneID: tmuxPaneID,
-                    gatewayUUID: gatewayUUID
-                )
+        if categoryId == Self.codexCompletionCategory {
+            let surfaceID = (userInfo["surface_id"] as? String).flatMap(UUID.init(uuidString:))
+
+            if let tmuxPaneID = Self.parseTmuxPaneID(userInfo["tmux_pane_id"]) {
+                // In tmux, surface_id identifies the SSH gateway and only
+                // disambiguates the remote pane from other tmux servers.
+                Task { @MainActor in
+                    TerminalNotificationNavigationCoordinator.shared.route(
+                        tmuxPaneID: tmuxPaneID,
+                        gatewayUUID: surfaceID
+                    )
+                }
+            } else if let surfaceID {
+                // Outside tmux, the hook inherits the real TerminalView UUID.
+                // The tab ID is app-local, so resolve the surface across tabs.
+                Task { @MainActor in
+                    TerminalNotificationNavigationCoordinator.shared.route(
+                        tabID: nil,
+                        surfaceID: surfaceID
+                    )
+                }
             }
         }
 
