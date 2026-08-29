@@ -205,7 +205,8 @@ async function sendCodexCompletion(request, env) {
     sessionId: string(body.sessionId).slice(0, 128),
     title: string(body.title).slice(0, 160),
     summary: string(body.summary).slice(0, 500),
-    surfaceId: uuid(body.surfaceId)
+    surfaceId: uuid(body.surfaceId),
+    tmuxPaneId: tmuxPaneId(body.tmuxPaneId)
   };
 
   try {
@@ -265,6 +266,11 @@ function uuid(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(candidate)
     ? candidate
     : "";
+}
+
+function tmuxPaneId(value) {
+  const candidate = string(value);
+  return /^%[0-9]+$/.test(candidate) && candidate.length <= 32 ? candidate : "";
 }
 
 function json(value, status = 200) {

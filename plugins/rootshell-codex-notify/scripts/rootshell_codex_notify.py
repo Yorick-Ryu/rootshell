@@ -248,7 +248,7 @@ def notification_text(payload: dict[str, Any]) -> tuple[str, str]:
 
 
 def rootshell_surface_id() -> str:
-    """Return the Rootshell pane UUID inherited by Codex, when available."""
+    """Return the Rootshell gateway UUID inherited by Codex, when available."""
     candidate = text(os.environ.get("LC_ROOTSHELL_PANE"))
     if not candidate:
         return ""
@@ -256,6 +256,12 @@ def rootshell_surface_id() -> str:
         return str(uuid.UUID(candidate))
     except ValueError:
         return ""
+
+
+def rootshell_tmux_pane_id() -> str:
+    """Return tmux's pane identifier (for example, %0), when available."""
+    candidate = text(os.environ.get("TMUX_PANE"))
+    return candidate if re.fullmatch(r"%[0-9]+", candidate) else ""
 
 
 def send(payload: dict[str, Any], config: dict[str, Any]) -> None:
@@ -284,6 +290,9 @@ def send(payload: dict[str, Any], config: dict[str, Any]) -> None:
     surface_id = rootshell_surface_id()
     if surface_id:
         body["surfaceId"] = surface_id
+    tmux_pane_id = rootshell_tmux_pane_id()
+    if tmux_pane_id:
+        body["tmuxPaneId"] = tmux_pane_id
     request = urllib.request.Request(
         f"{gateway_url}/v1/notifications/codex-complete",
         data=json.dumps(body, ensure_ascii=False).encode("utf-8"),

@@ -72,6 +72,7 @@ export function completionPayload(device, event) {
       event_id: truncateScalars(event.eventId, 128)
     };
     if (event.surfaceId) payload.surface_id = event.surfaceId;
+    if (event.tmuxPaneId) payload.tmux_pane_id = event.tmuxPaneId;
     return payload;
   };
 

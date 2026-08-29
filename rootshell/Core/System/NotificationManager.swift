@@ -15,6 +15,18 @@ extension Notification.Name {
     /// Posted when a terminal's restoration state changes
     /// Used to trigger SwiftUI updates since TerminalView is a class and @State doesn't observe its properties
     static let terminalRestorationStateChanged = Notification.Name("com.rootshell.terminalRestorationStateChanged")
+
+    /// Posted after tmux has projected newly discovered remote panes into the
+    /// local tab tree, so a cold-launch notification route can be retried.
+    static let tmuxPaneBindingsChanged = Notification.Name("com.rootshell.tmuxPaneBindingsChanged")
+}
+
+/// A notification destination expressed in identities the local UI can
+/// resolve. Remote Codex hooks know tmux's pane ID and the owning gateway UUID,
+/// while local notifications already know the final tab and surface UUIDs.
+nonisolated enum TerminalNotificationNavigationRoute: Equatable, Sendable {
+    case surface(tabID: UUID?, surfaceID: UUID)
+    case tmuxPane(paneID: Int, gatewayUUID: UUID?)
 }
 
 /// Keeps a notification deep link alive until the terminal UI has restored.
@@ -24,26 +36,30 @@ extension Notification.Name {
 final class TerminalNotificationNavigationCoordinator {
     static let shared = TerminalNotificationNavigationCoordinator()
 
-    private(set) var pendingSurfaceID: UUID?
+    private(set) var pendingRoute: TerminalNotificationNavigationRoute?
 
     private init() {}
 
     func route(tabID: UUID? = nil, surfaceID: UUID) {
-        pendingSurfaceID = surfaceID
-        var userInfo: [String: Any] = ["surfaceID": surfaceID]
-        if let tabID {
-            userInfo["tabID"] = tabID
-        }
+        route(.surface(tabID: tabID, surfaceID: surfaceID))
+    }
+
+    func route(tmuxPaneID: Int, gatewayUUID: UUID?) {
+        route(.tmuxPane(paneID: tmuxPaneID, gatewayUUID: gatewayUUID))
+    }
+
+    private func route(_ route: TerminalNotificationNavigationRoute) {
+        pendingRoute = route
         NotificationCenter.default.post(
             name: .navigateToTerminal,
             object: nil,
-            userInfo: userInfo
+            userInfo: ["route": route]
         )
     }
 
-    func markHandled(_ surfaceID: UUID) {
-        guard pendingSurfaceID == surfaceID else { return }
-        pendingSurfaceID = nil
+    func markHandled(_ route: TerminalNotificationNavigationRoute) {
+        guard pendingRoute == route else { return }
+        pendingRoute = nil
     }
 }
 
@@ -458,14 +474,17 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
             }
         }
 
-        // A remote Codex notification knows the Rootshell pane UUID inherited
-        // by the hook, but not the app tab that currently owns that pane. The
-        // terminal UI resolves the pane across all restored tabs.
+        // A remote Codex notification carries tmux's remote pane identity. Its
+        // surface UUID is the SSH gateway, not the locally projected pane, so
+        // keep it only as the owning-gateway discriminator.
         if categoryId == Self.codexCompletionCategory,
-           let surfaceIDString = userInfo["surface_id"] as? String,
-           let surfaceID = UUID(uuidString: surfaceIDString) {
+           let tmuxPaneID = Self.parseTmuxPaneID(userInfo["tmux_pane_id"]) {
+            let gatewayUUID = (userInfo["surface_id"] as? String).flatMap(UUID.init(uuidString:))
             Task { @MainActor in
-                TerminalNotificationNavigationCoordinator.shared.route(surfaceID: surfaceID)
+                TerminalNotificationNavigationCoordinator.shared.route(
+                    tmuxPaneID: tmuxPaneID,
+                    gatewayUUID: gatewayUUID
+                )
             }
         }
 
@@ -491,5 +510,13 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
         }
 
         completionHandler()
+    }
+
+    nonisolated private static func parseTmuxPaneID(_ value: Any?) -> Int? {
+        guard let rawValue = value as? String else { return nil }
+        let digits = rawValue.first == "%" ? rawValue.dropFirst() : rawValue[...]
+        guard !digits.isEmpty, digits.allSatisfy(\.isNumber),
+              let paneID = Int(digits), paneID >= 0 else { return nil }
+        return paneID
     }
 }

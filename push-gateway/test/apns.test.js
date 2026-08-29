@@ -17,7 +17,8 @@ test("completion payload matches the previous title and body style", () => {
       sessionId: "session-1",
       title: "Notification styling",
       summary: "Finished the implementation. api_key=secret",
-      surfaceId: "12345678-1234-4abc-8def-1234567890ab"
+      surfaceId: "12345678-1234-4abc-8def-1234567890ab",
+      tmuxPaneId: "%0"
     }
   );
   assert.equal(payload.aps.alert.title, "Notification styling");
@@ -25,6 +26,7 @@ test("completion payload matches the previous title and body style", () => {
   assert.equal(payload.aps.alert.body, "Finished the implementation. api_key=[redacted]");
   assert.equal(payload.rootshell_kind, "codex_completion");
   assert.equal(payload.surface_id, "12345678-1234-4abc-8def-1234567890ab");
+  assert.equal(payload.tmux_pane_id, "%0");
 });
 
 test("completion text is truncated to the APNs 4096-byte limit", () => {

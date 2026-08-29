@@ -147,9 +147,7 @@ extension MainView {
         return false
     }
 
-    /// Resolve a pane across all restored tabs. Remote Codex notifications
-    /// carry the stable pane UUID exposed as LC_ROOTSHELL_PANE, while the tab
-    /// UUID remains app-local and may change as tabs move between windows.
+    /// Resolve an already-local surface across all restored tabs.
     @discardableResult
     func navigateToTerminal(surfaceID: UUID) -> Bool {
         guard let tab = terminals.first(where: { tab in
@@ -158,6 +156,51 @@ extension MainView {
             return false
         }
         return navigateToTerminal(tabID: tab.id, surfaceID: surfaceID)
+    }
+
+    /// Resolve a remote tmux pane identity to the real projected TerminalView.
+    /// Pane IDs are only server-local, so the gateway UUID disambiguates two
+    /// active gateways that both happen to expose (for example) pane `%0`.
+    @discardableResult
+    func navigateToTerminal(tmuxPaneID: Int, gatewayUUID: UUID?) -> Bool {
+        var matches: [(tabID: UUID, surfaceID: UUID)] = []
+
+        for tab in terminals {
+            for pane in tab.splitTree {
+                guard let terminal = pane.asTerminal,
+                      let binding = terminal.tmuxPaneBinding,
+                      binding.paneId == tmuxPaneID else { continue }
+                if let gatewayUUID, binding.parentUUID != gatewayUUID { continue }
+                matches.append((tab.id, terminal.uuid))
+            }
+        }
+
+        guard matches.count == 1, let match = matches.first else {
+            if matches.count > 1 {
+                Ghostty.logger.warning(
+                    "Cannot navigate to tmux pane %\(tmuxPaneID): \(matches.count) matching gateways"
+                )
+            } else {
+                Ghostty.logger.info("Cannot navigate to tmux pane %\(tmuxPaneID): projected pane not found")
+            }
+            return false
+        }
+
+        return navigateToTerminal(tabID: match.tabID, surfaceID: match.surfaceID)
+    }
+
+    @discardableResult
+    func navigateToTerminal(route: TerminalNotificationNavigationRoute) -> Bool {
+        switch route {
+        case let .surface(tabID, surfaceID):
+            if let tabID {
+                return navigateToTerminal(tabID: tabID, surfaceID: surfaceID)
+                    || navigateToTerminal(surfaceID: surfaceID)
+            }
+            return navigateToTerminal(surfaceID: surfaceID)
+        case let .tmuxPane(paneID, gatewayUUID):
+            return navigateToTerminal(tmuxPaneID: paneID, gatewayUUID: gatewayUUID)
+        }
     }
 
     func equalizeSplits() {

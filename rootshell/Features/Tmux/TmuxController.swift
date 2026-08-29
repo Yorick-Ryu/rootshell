@@ -854,6 +854,7 @@ final class TmuxController {
                     in: hostWindowID,
                     allowFocus: false)
             }
+            NotificationCenter.default.post(name: .tmuxPaneBindingsChanged, object: nil)
         }
         if isFullTopology || ops.contains(where: {
             if case .setTabTitle = $0 { return true }

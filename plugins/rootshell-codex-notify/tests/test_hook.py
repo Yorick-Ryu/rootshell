@@ -44,7 +44,10 @@ class HookTests(unittest.TestCase):
         }
         with patch.dict(
             HOOK.os.environ,
-            {"LC_ROOTSHELL_PANE": "12345678-1234-4abc-8def-1234567890ab"},
+            {
+                "LC_ROOTSHELL_PANE": "12345678-1234-4abc-8def-1234567890ab",
+                "TMUX_PANE": "%0",
+            },
         ):
             with patch.object(HOOK, "conversation_title", return_value="通知样式调整"):
                 with patch.object(HOOK.urllib.request, "urlopen", side_effect=open_request):
@@ -60,6 +63,7 @@ class HookTests(unittest.TestCase):
             "title": "通知样式调整",
             "summary": "Finished the change. token=[redacted]",
             "surfaceId": "12345678-1234-4abc-8def-1234567890ab",
+            "tmuxPaneId": "%0",
         })
         self.assertLessEqual(captured["timeout"], 12)
 
@@ -81,6 +85,25 @@ class HookTests(unittest.TestCase):
                 )
 
         self.assertNotIn("surfaceId", json.loads(captured["request"].data))
+
+    def test_invalid_tmux_pane_is_not_sent(self):
+        captured = {}
+
+        def open_request(request, timeout):
+            captured["request"] = request
+            return Response()
+
+        with patch.dict(HOOK.os.environ, {"TMUX_PANE": "session:0.0"}):
+            with patch.object(HOOK.urllib.request, "urlopen", side_effect=open_request):
+                HOOK.send(
+                    {"turn_id": "turn-123", "last_assistant_message": "Done"},
+                    {
+                        "gatewayUrl": "https://push.example.com",
+                        "token": f"rsp_{'A' * 43}",
+                    },
+                )
+
+        self.assertNotIn("tmuxPaneId", json.loads(captured["request"].data))
 
     def test_notification_text_strips_markdown_and_limits_message(self):
         payload = {

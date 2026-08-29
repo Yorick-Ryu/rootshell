@@ -468,18 +468,13 @@ extension MainView {
         // Handle notification clicks to navigate to specific terminal
         observerBag.observeOnMainActor(.navigateToTerminal) { [self] notification in
             guard let userInfo = notification.userInfo,
-                  let surfaceID = userInfo["surfaceID"] as? UUID else { return }
+                  let route = userInfo["route"] as? TerminalNotificationNavigationRoute,
+                  self.navigateToTerminal(route: route) else { return }
+            TerminalNotificationNavigationCoordinator.shared.markHandled(route)
+        }
 
-            let handled: Bool
-            if let tabID = userInfo["tabID"] as? UUID {
-                handled = self.navigateToTerminal(tabID: tabID, surfaceID: surfaceID)
-                    || self.navigateToTerminal(surfaceID: surfaceID)
-            } else {
-                handled = self.navigateToTerminal(surfaceID: surfaceID)
-            }
-            if handled {
-                TerminalNotificationNavigationCoordinator.shared.markHandled(surfaceID)
-            }
+        observerBag.observeOnMainActor(.tmuxPaneBindingsChanged) { [self] _ in
+            self.consumePendingTerminalNavigation()
         }
 
         observerBag.observeOnMainActor(.showTabSwitcher) { [self] notification in
@@ -607,9 +602,9 @@ extension MainView {
     /// registered its observers. Only the window containing the pane consumes
     /// it, so multi-window iPad sessions do not lose the destination.
     func consumePendingTerminalNavigation() {
-        guard let surfaceID = TerminalNotificationNavigationCoordinator.shared.pendingSurfaceID,
-              navigateToTerminal(surfaceID: surfaceID) else { return }
-        TerminalNotificationNavigationCoordinator.shared.markHandled(surfaceID)
+        guard let route = TerminalNotificationNavigationCoordinator.shared.pendingRoute,
+              navigateToTerminal(route: route) else { return }
+        TerminalNotificationNavigationCoordinator.shared.markHandled(route)
     }
 
     #if !targetEnvironment(macCatalyst)
