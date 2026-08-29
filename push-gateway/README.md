@@ -11,9 +11,9 @@ replies, conversation history, or command execution.
   SHA-256. Redeeming one creates a separate computer send token, which is also
   stored only as SHA-256; the device token is never included in the command.
 - APNs device tokens are stored because APNs requires them for delivery.
-- The current Codex CLI Stop hook's `last_assistant_message` is accepted only
-  to build the APNs body. It is redacted again, length-limited, and never
-  stored.
+- The Codex conversation title and the short plain-text completion summary are
+  accepted only to build the APNs alert. They are redacted again,
+  length-limited, and never stored.
 - Only `(send-token hash, turn id, timestamp)` is retained for two days to
   make retries idempotent.
 

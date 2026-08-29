@@ -11,6 +11,7 @@ import re
 import selectors
 import shlex
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -35,8 +36,10 @@ HOOK_SCRIPT_PATH = INSTALL_DIR / "rootshell_codex_notify.py"
 HOOKS_PATH = CODEX_HOME / "hooks.json"
 CODEX_CONFIG_PATH = CODEX_HOME / "config.toml"
 DEFAULT_TIMEOUT_SECONDS = 8
-SUMMARY_LIMIT = 4000
+MAX_TITLE_CHARS = 72
+MAX_MESSAGE_CHARS = 200
 RPC_TIMEOUT_SECONDS = 15
+STATE_DB = CODEX_HOME / "state_5.sqlite"
 TOKEN_PATTERN = re.compile(r"rsp_[A-Za-z0-9_-]{43}")
 SECRET_PATTERNS = (
     re.compile(r"([A-Za-z0-9_]*api[_-]?key[A-Za-z0-9_]*=)[^\s&]+", re.IGNORECASE),
@@ -167,24 +170,81 @@ def text(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-def project_name(payload: dict[str, Any]) -> str:
-    cwd = text(payload.get("cwd"))
-    if not cwd:
-        return "Codex"
-    return Path(cwd).name or "Codex"
-
-
-def completion_summary(payload: dict[str, Any]) -> str:
-    """Use the completion text exposed by the current Codex CLI Stop hook."""
-    value = text(payload.get("last_assistant_message"))
+def redact(value: str) -> str:
     for pattern in SECRET_PATTERNS:
         if pattern.pattern.startswith("Bearer"):
             value = pattern.sub("Bearer [redacted]", value)
         else:
             value = pattern.sub(r"\1[redacted]", value)
-    if len(value) > SUMMARY_LIMIT:
-        value = value[: SUMMARY_LIMIT - 1] + "…"
     return value
+
+
+def shorten(value: str, limit: int) -> str:
+    value = value.strip()
+    if len(value) <= limit:
+        return value
+    return f"{value[: limit - 1].rstrip()}…"
+
+
+def plain_text(markdown: str) -> str:
+    """Reduce a final Markdown answer to notification-friendly plain text."""
+    value = re.sub(r"```.*?```", "", markdown, flags=re.DOTALL)
+    value = re.sub(r"!\[[^]]*\]\([^)]*\)", "", value)
+    value = re.sub(r"\[([^]]+)]\([^)]*\)", r"\1", value)
+    value = re.sub(r"https?://\S+", "", value)
+    value = re.sub(r"(?m)^\s*(?:#{1,6}|[-*+]>?|\d+[.)])\s*", "", value)
+    value = re.sub(r"[`*_~]", "", value)
+    return re.sub(r"\s+", " ", value).strip()
+
+
+def summarize(markdown: str) -> str:
+    """Build the same short extractive summary as the previous push hook."""
+    value = plain_text(redact(markdown))
+    if not value:
+        return "任务已完成，请回到 Codex 查看结果。"
+
+    sentences = re.split(r"(?<=[。！？!?；;])\s*", value)
+    selected: list[str] = []
+    for sentence in sentences:
+        sentence = sentence.strip()
+        if not sentence:
+            continue
+        candidate = "".join(selected) + sentence
+        if selected and len(candidate) > MAX_MESSAGE_CHARS:
+            break
+        selected.append(sentence)
+        if len(candidate) >= MAX_MESSAGE_CHARS:
+            break
+    return shorten("".join(selected) or value, MAX_MESSAGE_CHARS)
+
+
+def conversation_title(payload: dict[str, Any]) -> str:
+    """Read the user-visible conversation name from Codex's local state."""
+    session_id = text(payload.get("session_id"))
+    if not session_id:
+        return ""
+    try:
+        with sqlite3.connect(
+            f"{STATE_DB.resolve().as_uri()}?mode=ro", uri=True, timeout=1
+        ) as connection:
+            row = connection.execute(
+                "SELECT name FROM threads WHERE id = ?", (session_id,)
+            ).fetchone()
+    except (OSError, sqlite3.Error):
+        return ""
+    if not row or not isinstance(row[0], str):
+        return ""
+    return plain_text(redact(row[0]))
+
+
+def notification_text(payload: dict[str, Any]) -> tuple[str, str]:
+    message = summarize(text(payload.get("last_assistant_message")))
+    headline = message.split("。", 1)[0].strip()
+    title = shorten(
+        conversation_title(payload) or headline or "任务完成",
+        MAX_TITLE_CHARS,
+    )
+    return title, message
 
 
 def send(payload: dict[str, Any], config: dict[str, Any]) -> None:
@@ -203,11 +263,12 @@ def send(payload: dict[str, Any], config: dict[str, Any]) -> None:
     if not turn_id:
         return
 
+    title, summary = notification_text(payload)
     body: dict[str, Any] = {
         "eventId": turn_id,
         "sessionId": text(payload.get("session_id")),
-        "projectName": project_name(payload),
-        "summary": completion_summary(payload),
+        "title": title,
+        "summary": summary,
     }
     request = urllib.request.Request(
         f"{gateway_url}/v1/notifications/codex-complete",

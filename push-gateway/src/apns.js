@@ -52,14 +52,17 @@ export async function sendCompletionPush(env, device, event, fetchImpl = fetch) 
 
 export function completionPayload(device, event) {
   const chinese = String(device.locale ?? "").toLowerCase().startsWith("zh");
-  const project = truncateScalars(event.projectName || "Codex", 80);
+  const title = truncateScalars(
+    compactNotificationText(redact(String(event.title ?? ""))).replace(/\s+/g, " ")
+      || (chinese ? "任务完成" : "Task complete"),
+    72
+  );
   const summary = compactNotificationText(redact(String(event.summary ?? "")));
   const fallback = chinese ? "打开 Rootshell 查看结果。" : "Open Rootshell to review the result.";
-  const title = chinese ? "Codex 已完成" : "Codex finished";
 
   const makePayload = (body) => ({
     aps: {
-      alert: { title, subtitle: project, body },
+      alert: { title, body },
       category: "com.rootshell.codexCompletion",
       sound: "default",
       "thread-id": `codex-${truncateScalars(event.sessionId || "completion", 96)}`

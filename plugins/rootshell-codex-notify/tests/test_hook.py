@@ -1,6 +1,8 @@
 import importlib.util
 import io
 import json
+import sqlite3
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -25,7 +27,7 @@ class Response:
 
 
 class HookTests(unittest.TestCase):
-    def test_completion_request_uses_current_cli_stop_message(self):
+    def test_completion_request_matches_previous_notification_style(self):
         captured = {}
 
         def open_request(request, timeout):
@@ -40,20 +42,51 @@ class HookTests(unittest.TestCase):
             "cwd": "/work/rootshell",
             "last_assistant_message": "Finished the change. token=secret-value",
         }
-        with patch.object(HOOK.urllib.request, "urlopen", side_effect=open_request):
-            HOOK.send(payload, {
-                "gatewayUrl": "https://push.example.com",
-                "token": f"rsp_{'A' * 43}",
-            })
+        with patch.object(HOOK, "conversation_title", return_value="通知样式调整"):
+            with patch.object(HOOK.urllib.request, "urlopen", side_effect=open_request):
+                HOOK.send(payload, {
+                    "gatewayUrl": "https://push.example.com",
+                    "token": f"rsp_{'A' * 43}",
+                })
 
         body = json.loads(captured["request"].data)
         self.assertEqual(body, {
             "eventId": "turn-123",
             "sessionId": "session-456",
-            "projectName": "rootshell",
+            "title": "通知样式调整",
             "summary": "Finished the change. token=[redacted]",
         })
         self.assertLessEqual(captured["timeout"], 12)
+
+    def test_notification_text_strips_markdown_and_limits_message(self):
+        payload = {
+            "last_assistant_message": (
+                "## 已完成\n\n- 更新了 [Rootshell](https://example.com)。\n"
+                "```sh\necho secret\n```\n" + "后续说明" * 80
+            )
+        }
+        with patch.object(HOOK, "conversation_title", return_value="对话标题"):
+            title, message = HOOK.notification_text(payload)
+        self.assertEqual(title, "对话标题")
+        self.assertNotIn("http", message)
+        self.assertNotIn("echo secret", message)
+        self.assertLessEqual(len(message), 200)
+        self.assertEqual(message, "已完成 更新了 Rootshell。")
+
+    def test_conversation_title_reads_codex_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "state_5.sqlite"
+            with sqlite3.connect(database) as connection:
+                connection.execute("CREATE TABLE threads (id TEXT PRIMARY KEY, name TEXT)")
+                connection.execute(
+                    "INSERT INTO threads (id, name) VALUES (?, ?)",
+                    ("session-456", "**我的对话**"),
+                )
+            with patch.object(HOOK, "STATE_DB", database):
+                self.assertEqual(
+                    HOOK.conversation_title({"session_id": "session-456"}),
+                    "我的对话",
+                )
 
     def test_missing_configuration_is_a_noop(self):
         with patch.object(HOOK.urllib.request, "urlopen") as open_request:

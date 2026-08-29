@@ -37,6 +37,8 @@ It requires `curl`, `python3`, and a Codex CLI version with lifecycle hooks and
 the app-server configuration API.
 
 The token can only address the Rootshell installation that created it. The
-hook uses the current Codex CLI Stop event's `last_assistant_message` as the
-notification body, redacts common credential forms, and limits it to 4,000
-characters. It never sends the prompt, terminal output, or commands.
+hook uses the Codex conversation name as the notification title and creates a
+plain-text summary of the current Stop event's `last_assistant_message` for the
+body. It removes Markdown, links, and code blocks, redacts common credential
+forms, and limits the title to 72 characters and the body to 200 characters.
+It never sends the prompt, terminal output, or commands.

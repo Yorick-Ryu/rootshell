@@ -203,8 +203,8 @@ async function sendCodexCompletion(request, env) {
   const event = {
     eventId,
     sessionId: string(body.sessionId).slice(0, 128),
-    projectName: string(body.projectName).slice(0, 120) || "Codex",
-    summary: string(body.summary).slice(0, 4000)
+    title: string(body.title).slice(0, 160),
+    summary: string(body.summary).slice(0, 500)
   };
 
   try {

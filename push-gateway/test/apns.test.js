@@ -9,18 +9,18 @@ test("send tokens are strictly device scoped values", () => {
   assert.equal(validSendToken("not-a-token"), false);
 });
 
-test("generic completion payload uses the current CLI Stop message", () => {
+test("completion payload matches the previous title and body style", () => {
   const payload = completionPayload(
     { locale: "en" },
     {
       eventId: "turn-1",
       sessionId: "session-1",
-      projectName: "rootshell",
+      title: "Notification styling",
       summary: "Finished the implementation. api_key=secret"
     }
   );
-  assert.equal(payload.aps.alert.title, "Codex finished");
-  assert.equal(payload.aps.alert.subtitle, "rootshell");
+  assert.equal(payload.aps.alert.title, "Notification styling");
+  assert.equal("subtitle" in payload.aps.alert, false);
   assert.equal(payload.aps.alert.body, "Finished the implementation. api_key=[redacted]");
   assert.equal(payload.rootshell_kind, "codex_completion");
 });
@@ -31,7 +31,7 @@ test("completion text is truncated to the APNs 4096-byte limit", () => {
     {
       eventId: "turn-2",
       sessionId: "session-2",
-      projectName: "项目".repeat(1000),
+      title: "项目".repeat(1000),
       summary: "不应出现在通知中".repeat(1000)
     }
   );
@@ -69,7 +69,7 @@ test("APNs request uses a cached ES256 provider token and production endpoint", 
     apns_environment: "production",
     locale: "en"
   };
-  const event = { eventId: "turn-1", sessionId: "session-1", projectName: "rootshell" };
+  const event = { eventId: "turn-1", sessionId: "session-1", title: "Task complete" };
 
   assert.equal(await sendCompletionPush(env, device, event, fetchImpl), "apns-1");
   assert.equal(await sendCompletionPush(env, device, event, fetchImpl), "apns-1");
