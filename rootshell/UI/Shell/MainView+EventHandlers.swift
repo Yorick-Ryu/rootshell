@@ -265,6 +265,7 @@ extension MainView {
         Task { @MainActor in
             consumePendingFileOpens()
             consumePendingIntentRequests()
+            consumePendingTerminalNavigation()
         }
     }
 

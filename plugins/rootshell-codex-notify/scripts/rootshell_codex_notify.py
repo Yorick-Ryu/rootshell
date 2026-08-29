@@ -247,6 +247,17 @@ def notification_text(payload: dict[str, Any]) -> tuple[str, str]:
     return title, message
 
 
+def rootshell_surface_id() -> str:
+    """Return the Rootshell pane UUID inherited by Codex, when available."""
+    candidate = text(os.environ.get("LC_ROOTSHELL_PANE"))
+    if not candidate:
+        return ""
+    try:
+        return str(uuid.UUID(candidate))
+    except ValueError:
+        return ""
+
+
 def send(payload: dict[str, Any], config: dict[str, Any]) -> None:
     gateway_url = text(
         os.environ.get("ROOTSHELL_PUSH_GATEWAY_URL")
@@ -270,6 +281,9 @@ def send(payload: dict[str, Any], config: dict[str, Any]) -> None:
         "title": title,
         "summary": summary,
     }
+    surface_id = rootshell_surface_id()
+    if surface_id:
+        body["surfaceId"] = surface_id
     request = urllib.request.Request(
         f"{gateway_url}/v1/notifications/codex-complete",
         data=json.dumps(body, ensure_ascii=False).encode("utf-8"),

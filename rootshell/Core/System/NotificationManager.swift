@@ -17,6 +17,36 @@ extension Notification.Name {
     static let terminalRestorationStateChanged = Notification.Name("com.rootshell.terminalRestorationStateChanged")
 }
 
+/// Keeps a notification deep link alive until the terminal UI has restored.
+/// Notification responses can arrive before MainView installs its observers,
+/// especially on a cold launch.
+@MainActor
+final class TerminalNotificationNavigationCoordinator {
+    static let shared = TerminalNotificationNavigationCoordinator()
+
+    private(set) var pendingSurfaceID: UUID?
+
+    private init() {}
+
+    func route(tabID: UUID? = nil, surfaceID: UUID) {
+        pendingSurfaceID = surfaceID
+        var userInfo: [String: Any] = ["surfaceID": surfaceID]
+        if let tabID {
+            userInfo["tabID"] = tabID
+        }
+        NotificationCenter.default.post(
+            name: .navigateToTerminal,
+            object: nil,
+            userInfo: userInfo
+        )
+    }
+
+    func markHandled(_ surfaceID: UUID) {
+        guard pendingSurfaceID == surfaceID else { return }
+        pendingSurfaceID = nil
+    }
+}
+
 @MainActor
 class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationManager()
@@ -419,14 +449,23 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
                let tabID = UUID(uuidString: tabIDString),
                let surfaceID = UUID(uuidString: surfaceIDString) {
 
-                // Post notification to navigate to the terminal
                 Task { @MainActor in
-                    NotificationCenter.default.post(
-                        name: .navigateToTerminal,
-                        object: nil,
-                        userInfo: ["tabID": tabID, "surfaceID": surfaceID]
+                    TerminalNotificationNavigationCoordinator.shared.route(
+                        tabID: tabID,
+                        surfaceID: surfaceID
                     )
                 }
+            }
+        }
+
+        // A remote Codex notification knows the Rootshell pane UUID inherited
+        // by the hook, but not the app tab that currently owns that pane. The
+        // terminal UI resolves the pane across all restored tabs.
+        if categoryId == Self.codexCompletionCategory,
+           let surfaceIDString = userInfo["surface_id"] as? String,
+           let surfaceID = UUID(uuidString: surfaceIDString) {
+            Task { @MainActor in
+                TerminalNotificationNavigationCoordinator.shared.route(surfaceID: surfaceID)
             }
         }
 

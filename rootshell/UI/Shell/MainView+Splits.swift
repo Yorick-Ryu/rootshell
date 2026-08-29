@@ -118,11 +118,12 @@ extension MainView {
     }
 
     /// Navigate to a specific terminal from a notification click
-    func navigateToTerminal(tabID: UUID, surfaceID: UUID) {
+    @discardableResult
+    func navigateToTerminal(tabID: UUID, surfaceID: UUID) -> Bool {
         // Find the tab index
         guard let tabIndex = terminals.firstIndex(where: { $0.id == tabID }) else {
             Ghostty.logger.warning("Cannot navigate to terminal: tab \(tabID) not found")
-            return
+            return false
         }
 
         // Switch to the tab
@@ -133,7 +134,7 @@ extension MainView {
             if paneView.uuid == surfaceID {
                 setFocusedPane(paneView, inTab: tabIndex)
                 Ghostty.logger.info("Navigated to terminal \(surfaceID.uuidString.prefix(8)) in tab \(tabIndex)")
-                return
+                return true
             }
         }
 
@@ -141,7 +142,22 @@ extension MainView {
         if let firstPane = terminals[tabIndex].splitTree.first {
             setFocusedPane(firstPane, inTab: tabIndex)
             Ghostty.logger.info("Surface not found, focused first terminal in tab \(tabIndex)")
+            return true
         }
+        return false
+    }
+
+    /// Resolve a pane across all restored tabs. Remote Codex notifications
+    /// carry the stable pane UUID exposed as LC_ROOTSHELL_PANE, while the tab
+    /// UUID remains app-local and may change as tabs move between windows.
+    @discardableResult
+    func navigateToTerminal(surfaceID: UUID) -> Bool {
+        guard let tab = terminals.first(where: { tab in
+            tab.splitTree.contains(where: { $0.uuid == surfaceID })
+        }) else {
+            return false
+        }
+        return navigateToTerminal(tabID: tab.id, surfaceID: surfaceID)
     }
 
     func equalizeSplits() {

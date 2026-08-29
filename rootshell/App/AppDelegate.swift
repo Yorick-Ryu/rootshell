@@ -103,6 +103,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             UserDefaultsBackup.detectAndRecover()
             UserDefaultsMigration.migrateIfNeeded()
             RootshellShortcuts.updateAppShortcutParameters()
+            // A remote notification may launch the process while the device
+            // is locked, causing RootShellApp.init to skip protected-data
+            // singletons. Install the notification-center delegate here as a
+            // backstop so a later tap can still deliver its terminal route.
+            _ = NotificationManager.shared
+            NotificationManager.shared.registerNotificationCategories()
             #if targetEnvironment(simulator)
             Self.logger.info("Skipping automatic remote notification registration in Simulator")
             #else

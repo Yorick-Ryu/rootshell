@@ -14,6 +14,9 @@ replies, conversation history, or command execution.
 - The Codex conversation title and the short plain-text completion summary are
   accepted only to build the APNs alert. They are redacted again,
   length-limited, and never stored.
+- When Codex runs inside a Rootshell terminal, its pane UUID is forwarded in
+  the APNs payload so tapping the notification can reopen that pane. It is
+  never stored; notifications from other terminals simply open the app.
 - Only `(send-token hash, turn id, timestamp)` is retained for two days to
   make retries idempotent.
 

@@ -42,12 +42,16 @@ class HookTests(unittest.TestCase):
             "cwd": "/work/rootshell",
             "last_assistant_message": "Finished the change. token=secret-value",
         }
-        with patch.object(HOOK, "conversation_title", return_value="通知样式调整"):
-            with patch.object(HOOK.urllib.request, "urlopen", side_effect=open_request):
-                HOOK.send(payload, {
-                    "gatewayUrl": "https://push.example.com",
-                    "token": f"rsp_{'A' * 43}",
-                })
+        with patch.dict(
+            HOOK.os.environ,
+            {"LC_ROOTSHELL_PANE": "12345678-1234-4abc-8def-1234567890ab"},
+        ):
+            with patch.object(HOOK, "conversation_title", return_value="通知样式调整"):
+                with patch.object(HOOK.urllib.request, "urlopen", side_effect=open_request):
+                    HOOK.send(payload, {
+                        "gatewayUrl": "https://push.example.com",
+                        "token": f"rsp_{'A' * 43}",
+                    })
 
         body = json.loads(captured["request"].data)
         self.assertEqual(body, {
@@ -55,8 +59,28 @@ class HookTests(unittest.TestCase):
             "sessionId": "session-456",
             "title": "通知样式调整",
             "summary": "Finished the change. token=[redacted]",
+            "surfaceId": "12345678-1234-4abc-8def-1234567890ab",
         })
         self.assertLessEqual(captured["timeout"], 12)
+
+    def test_invalid_rootshell_pane_is_not_sent(self):
+        captured = {}
+
+        def open_request(request, timeout):
+            captured["request"] = request
+            return Response()
+
+        with patch.dict(HOOK.os.environ, {"LC_ROOTSHELL_PANE": "not-a-uuid"}):
+            with patch.object(HOOK.urllib.request, "urlopen", side_effect=open_request):
+                HOOK.send(
+                    {"turn_id": "turn-123", "last_assistant_message": "Done"},
+                    {
+                        "gatewayUrl": "https://push.example.com",
+                        "token": f"rsp_{'A' * 43}",
+                    },
+                )
+
+        self.assertNotIn("surfaceId", json.loads(captured["request"].data))
 
     def test_notification_text_strips_markdown_and_limits_message(self):
         payload = {

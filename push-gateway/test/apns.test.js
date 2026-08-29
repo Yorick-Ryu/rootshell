@@ -16,13 +16,15 @@ test("completion payload matches the previous title and body style", () => {
       eventId: "turn-1",
       sessionId: "session-1",
       title: "Notification styling",
-      summary: "Finished the implementation. api_key=secret"
+      summary: "Finished the implementation. api_key=secret",
+      surfaceId: "12345678-1234-4abc-8def-1234567890ab"
     }
   );
   assert.equal(payload.aps.alert.title, "Notification styling");
   assert.equal("subtitle" in payload.aps.alert, false);
   assert.equal(payload.aps.alert.body, "Finished the implementation. api_key=[redacted]");
   assert.equal(payload.rootshell_kind, "codex_completion");
+  assert.equal(payload.surface_id, "12345678-1234-4abc-8def-1234567890ab");
 });
 
 test("completion text is truncated to the APNs 4096-byte limit", () => {

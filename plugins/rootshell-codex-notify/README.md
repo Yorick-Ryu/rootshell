@@ -41,4 +41,7 @@ hook uses the Codex conversation name as the notification title and creates a
 plain-text summary of the current Stop event's `last_assistant_message` for the
 body. It removes Markdown, links, and code blocks, redacts common credential
 forms, and limits the title to 72 characters and the body to 200 characters.
-It never sends the prompt, terminal output, or commands.
+It never sends the prompt, terminal output, or commands. When Codex runs in a
+Rootshell SSH pane, the hook also forwards the pane UUID already present in
+`LC_ROOTSHELL_PANE`, allowing a notification tap to return to that pane. Other
+terminal apps do not send a pane UUID and simply open Rootshell.

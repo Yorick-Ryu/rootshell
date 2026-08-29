@@ -60,16 +60,20 @@ export function completionPayload(device, event) {
   const summary = compactNotificationText(redact(String(event.summary ?? "")));
   const fallback = chinese ? "打开 Rootshell 查看结果。" : "Open Rootshell to review the result.";
 
-  const makePayload = (body) => ({
-    aps: {
-      alert: { title, body },
-      category: "com.rootshell.codexCompletion",
-      sound: "default",
-      "thread-id": `codex-${truncateScalars(event.sessionId || "completion", 96)}`
-    },
-    rootshell_kind: "codex_completion",
-    event_id: truncateScalars(event.eventId, 128)
-  });
+  const makePayload = (body) => {
+    const payload = {
+      aps: {
+        alert: { title, body },
+        category: "com.rootshell.codexCompletion",
+        sound: "default",
+        "thread-id": `codex-${truncateScalars(event.sessionId || "completion", 96)}`
+      },
+      rootshell_kind: "codex_completion",
+      event_id: truncateScalars(event.eventId, 128)
+    };
+    if (event.surfaceId) payload.surface_id = event.surfaceId;
+    return payload;
+  };
 
   const desiredBody = summary || fallback;
   let payload = makePayload(desiredBody);
