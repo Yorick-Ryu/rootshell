@@ -47,11 +47,17 @@ final class CloudKitSyncManager {
 
     // MARK: - CloudKit Components
 
-    /// CloudKit container
-    private let container: CKContainer
+    /// CloudKit is optional for development builds whose signing team does not
+    /// own the production container. Constructing CKContainer without the
+    /// entitlement traps inside CloudKit, so keep it lazy behind a build flag.
+    private let cloudKitContainer: CKContainer?
 
-    /// Private database
-    private let database: CKDatabase
+    private var container: CKContainer {
+        precondition(cloudKitContainer != nil, "CloudKit is not configured for this build")
+        return cloudKitContainer!
+    }
+
+    private var database: CKDatabase { container.privateCloudDatabase }
 
     /// Offline queue for pending changes
     private let offlineQueue = CloudKitOfflineQueue()
@@ -78,11 +84,29 @@ final class CloudKitSyncManager {
     // MARK: - Initialization
 
     private init() {
-        self.container = CKContainer(identifier: "iCloud.rootshell")
-        self.database = container.privateCloudDatabase
+        let configured = (Bundle.main.object(forInfoDictionaryKey: "RootshellCloudKitEnabled") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let cloudKitEnabled = configured.map { ["1", "true", "yes"].contains($0) } ?? true
+        let configuredContainer = (Bundle.main.object(forInfoDictionaryKey: "RootshellCloudKitContainer") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let containerIdentifier = configuredContainer.flatMap { $0.isEmpty ? nil : $0 } ?? "iCloud.rootshell"
+        self.cloudKitContainer = cloudKitEnabled
+            ? CKContainer(identifier: containerIdentifier)
+            : nil
 
         // Load settings
         loadSettings()
+
+        guard cloudKitContainer != nil else {
+            isSyncEnabled = false
+            isHistorySyncEnabled = false
+            isKnownHostsSyncEnabled = false
+            isProfilesSyncEnabled = false
+            syncState = .disabled
+            Self.logger.info("CloudKit disabled for this build")
+            return
+        }
 
         // Load change token
         loadChangeToken()
@@ -311,6 +335,9 @@ final class CloudKitSyncManager {
     /// Enable or disable sync
     func setEnabled(_ enabled: Bool) async throws {
         guard enabled != isSyncEnabled else { return }
+        guard cloudKitContainer != nil else {
+            throw CloudKitSyncError.containerNotFound
+        }
 
         if enabled {
             syncState = .checkingAccount
@@ -417,6 +444,12 @@ final class CloudKitSyncManager {
         Self.logger.info("Has change token: \(self.zoneChangeToken != nil)")
         Self.logger.info("Migrated to custom zone: \(UserDefaults.standard.bool(forKey: CloudKitSyncSettings.migratedToCustomZoneKey))")
         Self.logger.info("Network available: \(self.isNetworkAvailable)")
+
+        guard cloudKitContainer != nil else {
+            Self.logger.info("CloudKit container: disabled for this build")
+            Self.logger.info("=== End Diagnostics ===")
+            return
+        }
 
         // Check iCloud account status
         do {

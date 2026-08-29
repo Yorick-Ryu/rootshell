@@ -103,7 +103,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             UserDefaultsBackup.detectAndRecover()
             UserDefaultsMigration.migrateIfNeeded()
             RootshellShortcuts.updateAppShortcutParameters()
+            #if targetEnvironment(simulator)
+            Self.logger.info("Skipping automatic remote notification registration in Simulator")
+            #else
             application.registerForRemoteNotifications()
+            #endif
             // Instantiate eagerly so the battery / Low Power Mode / thermal /
             // activation observers are live from launch rather than from
             // whenever the first surface reads the frame-rate range. Inside

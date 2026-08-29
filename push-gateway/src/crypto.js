@@ -9,6 +9,16 @@ export function base64URL(bytes) {
     .replace(/=+$/g, "");
 }
 
+export function randomBase64URL(byteCount) {
+  const bytes = new Uint8Array(byteCount);
+  crypto.getRandomValues(bytes);
+  return base64URL(bytes);
+}
+
+export function makeSendToken() {
+  return `rsp_${randomBase64URL(32)}`;
+}
+
 export async function sha256(value) {
   return base64URL(new Uint8Array(
     await crypto.subtle.digest("SHA-256", encoder.encode(value))

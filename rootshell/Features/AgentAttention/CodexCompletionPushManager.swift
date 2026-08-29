@@ -10,47 +10,51 @@ final class CodexCompletionPushManager: ObservableObject {
     static let shared = CodexCompletionPushManager()
 
     nonisolated static let enabledKey = "codexCompletionPushEnabled"
-    nonisolated static let gatewayURLKey = "codexCompletionPushGatewayURL"
 
     @Published private(set) var isEnabled: Bool
     @Published private(set) var isRegistered = false
     @Published private(set) var isWorking = false
+    @Published private(set) var isCreatingSetupCommand = false
     @Published private(set) var statusMessage: String?
 
     private static let logger = Logger(subsystem: "com.rootshell", category: "CodexCompletionPush")
-    nonisolated static let productionGatewayURL = "https://push.rootshell.com"
-    nonisolated static let installerURL = "https://raw.githubusercontent.com/Yorick-Ryu/rootshell/feature/async-codex-completion-push/plugins/rootshell-codex-notify/scripts/rootshell_codex_notify.py"
+    nonisolated static let productionGatewayURL = "https://rootshell.tofly.app"
     private var deviceToken: String?
 
     private init() {
         isEnabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
     }
 
-    var gatewayURL: URL? {
-        let configured = UserDefaults.standard.string(forKey: Self.gatewayURLKey)
-        guard let url = URL(string: configured?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-                            ?? Self.productionGatewayURL),
-              url.scheme?.lowercased() == "https",
-              url.host?.isEmpty == false else { return nil }
-        return url
+    private var gatewayURL: URL {
+        URL(string: Self.productionGatewayURL)!
     }
 
-    var setupCommand: String? {
-        guard let gatewayURL, let token = KeychainManager.shared.loadCodexCompletionPushToken() else {
+    func createSetupCommand() async -> String? {
+        guard isRegistered,
+              !isCreatingSetupCommand,
+              let sendToken = KeychainManager.shared.loadCodexCompletionPushToken() else {
             return nil
         }
-        guard let data = try? JSONEncoder().encode(HookConfiguration(
-            gatewayUrl: gatewayURL.absoluteString,
-            token: token
-        )) else { return nil }
-        let encodedConfig = data.base64EncodedString()
-        let script = "~/.codex/rootshell-notify/rootshell_codex_notify.py"
-        return [
-            "install -d -m 700 ~/.codex/rootshell-notify",
-            "curl --fail --silent --show-error --location --proto '=https' '\(Self.installerURL)' -o \(script)",
-            "chmod 700 \(script)",
-            "python3 \(script) --install-config-base64 '\(encodedConfig)' --send-test",
-        ].joined(separator: " && ")
+        isCreatingSetupCommand = true
+        defer { isCreatingSetupCommand = false }
+
+        do {
+            var request = URLRequest(url: gatewayURL.appending(path: "v1/installations"))
+            request.httpMethod = "POST"
+            request.setValue("Bearer \(sendToken)", forHTTPHeaderField: "Authorization")
+            let (data, response) = try await Self.session.data(for: request)
+            try Self.requireSuccess(response)
+            let installation = try JSONDecoder().decode(InstallationResponse.self, from: data)
+            guard installation.code.count == 22,
+                  installation.code.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }) else {
+                throw PushError.serverRejected
+            }
+            return "curl -fsSL \(gatewayURL.absoluteString)/i/\(installation.code) | sh"
+        } catch {
+            statusMessage = error.localizedDescription
+            Self.logger.error("Installation command creation failed: \(error.localizedDescription)")
+            return nil
+        }
     }
 
     func setEnabled(_ enabled: Bool) async {
@@ -59,10 +63,6 @@ final class CodexCompletionPushManager: ObservableObject {
         defer { isWorking = false }
 
         if enabled {
-            guard gatewayURL != nil else {
-                statusMessage = String(localized: "The push gateway URL is invalid.")
-                return
-            }
             do {
                 if KeychainManager.shared.loadCodexCompletionPushToken() == nil {
                     try KeychainManager.shared.saveCodexCompletionPushToken(Self.makeSendToken())
@@ -104,33 +104,8 @@ final class CodexCompletionPushManager: ObservableObject {
         await register(token: token)
     }
 
-    func sendTestNotification() async {
-        guard let gatewayURL,
-              let sendToken = KeychainManager.shared.loadCodexCompletionPushToken() else { return }
-        isWorking = true
-        defer { isWorking = false }
-        do {
-            var request = URLRequest(url: gatewayURL.appending(path: "v1/notifications/codex-complete"))
-            request.httpMethod = "POST"
-            request.setValue("Bearer \(sendToken)", forHTTPHeaderField: "Authorization")
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(CompletionRequest(
-                eventId: "test-\(UUID().uuidString)",
-                sessionId: "test",
-                projectName: "Rootshell",
-                summary: String(localized: "Rootshell test notification.")
-            ))
-            let (_, response) = try await Self.session.data(for: request)
-            try Self.requireSuccess(response)
-            statusMessage = String(localized: "Test notification sent.")
-        } catch {
-            statusMessage = String(localized: "Test notification failed: \(error.localizedDescription)")
-        }
-    }
-
     private func register(token: String) async {
-        guard let gatewayURL,
-              let sendToken = KeychainManager.shared.loadCodexCompletionPushToken(),
+        guard let sendToken = KeychainManager.shared.loadCodexCompletionPushToken(),
               let topic = Bundle.main.bundleIdentifier else { return }
         isWorking = true
         defer { isWorking = false }
@@ -157,7 +132,6 @@ final class CodexCompletionPushManager: ObservableObject {
     }
 
     private func removeRegistration(sendToken: String) async throws {
-        guard let gatewayURL else { throw PushError.invalidGateway }
         var request = URLRequest(url: gatewayURL.appending(path: "v1/devices/current"))
         request.httpMethod = "DELETE"
         request.setValue("Bearer \(sendToken)", forHTTPHeaderField: "Authorization")
@@ -168,6 +142,7 @@ final class CodexCompletionPushManager: ObservableObject {
     private func finishDisabling() {
         isEnabled = false
         isRegistered = false
+        isCreatingSetupCommand = false
         UserDefaults.standard.set(false, forKey: Self.enabledKey)
         statusMessage = String(localized: "Remote Codex notifications are off.")
     }
@@ -194,10 +169,13 @@ final class CodexCompletionPushManager: ObservableObject {
         return URLSession(configuration: configuration)
     }()
 
-    // Every iOS entitlement shipped by this project uses the production APNs
-    // environment, including Debug builds. Build configuration is therefore
-    // not a reliable proxy for the token's APNs environment.
-    private static let apnsEnvironment = "production"
+    // APNs development profiles issue sandbox tokens while distribution
+    // profiles issue production tokens. Read the value supplied by the active
+    // build configuration so locally signed builds use the matching endpoint.
+    private static var apnsEnvironment: String {
+        let configured = Bundle.main.object(forInfoDictionaryKey: "RootshellAPNSEnvironment") as? String
+        return configured == "sandbox" ? "sandbox" : "production"
+    }
 
     private static func requireSuccess(_ response: URLResponse) throws {
         guard let http = response as? HTTPURLResponse,
@@ -214,33 +192,20 @@ private struct DeviceRegistration: Encodable {
     let locale: String
 }
 
-private struct HookConfiguration: Encodable {
-    let gatewayUrl: String
-    let token: String
-}
-
-private struct CompletionRequest: Encodable {
-    let eventId: String
-    let sessionId: String
-    let projectName: String
-    let summary: String
+private struct InstallationResponse: Decodable {
+    let code: String
+    let expiresAt: Int
 }
 
 private enum PushError: LocalizedError {
-    case invalidGateway
     case randomGenerationFailed
     case serverRejected
 
     var errorDescription: String? {
         switch self {
-        case .invalidGateway: String(localized: "Invalid push gateway URL.")
         case .randomGenerationFailed: String(localized: "Could not create a secure send token.")
         case .serverRejected: String(localized: "The push gateway rejected the request.")
         }
     }
-}
-
-private extension String {
-    var nilIfEmpty: String? { isEmpty ? nil : self }
 }
 #endif

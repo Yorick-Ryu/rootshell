@@ -4,25 +4,11 @@ import UIKit
 #if !targetEnvironment(macCatalyst) && !os(visionOS)
 struct CodexCompletionPushSettingsView: View {
     @ObservedObject private var manager = CodexCompletionPushManager.shared
-    @AppStorage(CodexCompletionPushManager.gatewayURLKey)
-    private var gatewayURL = CodexCompletionPushManager.productionGatewayURL
+    @State private var installationCommand: String?
     @State private var copied = false
 
     var body: some View {
         List {
-            Section {
-                TextField("https://push.example.com", text: $gatewayURL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .disabled(manager.isEnabled)
-                    .themedRow()
-            } header: {
-                Text("Push Gateway")
-            } footer: {
-                Text("Use the Rootshell gateway or a compatible self-hosted deployment. The address is locked while notifications are enabled so registration and delivery cannot diverge.")
-            }
-
             Section {
                 Toggle(isOn: Binding(
                     get: { manager.isEnabled },
@@ -49,54 +35,99 @@ struct CodexCompletionPushSettingsView: View {
                         .foregroundColor(manager.isRegistered || !manager.isEnabled ? .secondary : .orange)
                         .themedRow()
                 }
+            } header: {
+                Text("Notifications")
             } footer: {
-                Text("A fail-open asynchronous Codex Stop hook sends a completion event through APNs. It never approves commands, continues a turn, or waits for a response from this device.")
+                Text("Enable this first to register this iPhone and show the Codex Hook installation steps.")
             }
 
-            if manager.isEnabled, let command = manager.setupCommand {
+            if manager.isEnabled {
                 Section {
-                    Text(command)
-                        .font(.system(.caption, design: .monospaced))
-                        .textSelection(.enabled)
+                    CodexSetupStep(
+                        number: 1,
+                        title: "Open Terminal on the computer where you run Codex.",
+                        detail: "The Hook must be installed on each computer that should notify this iPhone."
+                    )
+
+                    CodexSetupStep(
+                        number: 2,
+                        title: "Run the installation command.",
+                        detail: "It downloads, installs, and trusts the notification Hook, creates a separate send token for this computer, and sends a test notification."
+                    )
+
+                    if let installationCommand {
+                        ScrollView(.horizontal, showsIndicators: true) {
+                            Text(verbatim: installationCommand)
+                                .font(.system(.caption, design: .monospaced))
+                                .lineLimit(1)
+                                .textSelection(.enabled)
+                        }
                         .themedRow()
 
-                    Button {
-                        UIPasteboard.general.string = command
-                        copied = true
-                    } label: {
-                        Label(copied ? "Copied" : "Copy Setup Command",
-                              systemImage: copied ? "checkmark" : "doc.on.doc")
+                        Button {
+                            UIPasteboard.general.string = installationCommand
+                            copied = true
+                        } label: {
+                            Label(copied ? "Copied" : "Copy Installation Command",
+                                  systemImage: copied ? "checkmark" : "doc.on.doc")
+                        }
+                        .themedRow()
                     }
-                    .themedRow()
 
                     Button {
-                        Task { await manager.sendTestNotification() }
+                        Task { await refreshInstallationCommand() }
                     } label: {
-                        Label("Send Test Notification", systemImage: "bell.badge")
+                        HStack {
+                            if manager.isCreatingSetupCommand { ProgressView() }
+                            Label("Refresh", systemImage: "arrow.clockwise")
+                        }
                     }
-                    .disabled(!manager.isRegistered || manager.isWorking)
+                    .disabled(!manager.isRegistered || manager.isCreatingSetupCommand)
                     .themedRow()
                 } header: {
-                    Text("Codex Setup")
+                    Text("Install on Your Computer")
                 } footer: {
-                    Text("Run this command once on the remote host. It downloads the Rootshell hook over HTTPS, installs it as an asynchronous Codex Stop hook, trusts that exact hook definition, saves the device-scoped send token, and sends a test notification. The command contains a secret that can only send completion notifications to this installation of Rootshell.")
+                    Text("Each command works once and expires after 10 minutes. Copy a new one for every computer.")
                 }
-            }
-
-            Section {
-                LabeledContent("Notification content", value: "Codex completion summary")
-                    .themedRow()
-                LabeledContent("Delivery", value: "Asynchronous")
-                    .themedRow()
-            } header: {
-                Text("Privacy")
-            } footer: {
-                Text("The current Codex CLI Stop hook's last_assistant_message is sent transiently for the notification body, with common credential forms redacted and APNs length limits enforced. It is not stored. Prompts, terminal output, and commands are not sent. The gateway stores the APNs device token and a hash of the send token; turn identifiers are retained briefly only to prevent duplicates.")
+                .task(id: manager.isRegistered) {
+                    guard manager.isRegistered, installationCommand == nil else { return }
+                    await refreshInstallationCommand()
+                }
             }
         }
         .themedList()
         .navigationTitle("Codex Completion Notifications")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func refreshInstallationCommand() async {
+        copied = false
+        installationCommand = await manager.createSetupCommand()
+    }
+}
+
+private struct CodexSetupStep: View {
+    let number: Int
+    let title: LocalizedStringKey
+    let detail: LocalizedStringKey
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(verbatim: "\(number)")
+                .font(.caption.bold())
+                .foregroundStyle(.white)
+                .frame(width: 24, height: 24)
+                .background(Color.accentColor, in: Circle())
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.body.weight(.medium))
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .themedRow()
     }
 }
 #endif

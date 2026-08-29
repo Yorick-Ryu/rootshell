@@ -9,10 +9,13 @@ class KeychainManager {
 
     nonisolated static let shared = KeychainManager()
 
-    // Keychain access group shared between iOS and Mac Catalyst
-    // Uses Team ID prefix to ensure consistent access across platforms
-    // Must match the keychain-access-groups in entitlements: $(AppIdentifierPrefix)com.kk2.ghostty-ios
-    nonisolated private let accessGroup = "D97ZME3ET2.com.kk2.ghostty-ios"
+    // Keychain access group shared between iOS and Mac Catalyst. The value is
+    // expanded from DEVELOPMENT_TEAM in Info.plist so development builds signed
+    // by another team do not retain the production team's access-group prefix.
+    nonisolated private let accessGroup: String = {
+        let configured = Bundle.main.object(forInfoDictionaryKey: "RootshellKeychainAccessGroup") as? String
+        return configured?.isEmpty == false ? configured! : "D97ZME3ET2.com.kk2.ghostty-ios"
+    }()
 
     nonisolated private init() {
         Self.logger.info("KeychainManager initialized")

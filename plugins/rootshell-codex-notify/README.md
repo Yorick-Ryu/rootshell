@@ -9,15 +9,23 @@ mobile response.
 
 Enable **Settings → Terminal → Coding Agents → Remote Codex Notifications**
 in Rootshell, then copy and run the setup command shown by the app on the host
-where Codex runs. The command:
+where Codex runs. It is a short, single-use command in this form:
 
-1. downloads this script over HTTPS;
-2. installs an asynchronous user-level Codex `Stop` hook without replacing
+```sh
+curl -fsSL https://rootshell.tofly.app/i/EXAMPLE_CODE | sh
+```
+
+The command:
+
+1. redeems a ten-minute installation code and creates a separate send token
+   for that computer, without exposing the iPhone's device token;
+2. downloads this script over HTTPS;
+3. installs an asynchronous user-level Codex `Stop` hook without replacing
    unrelated hooks;
-3. asks the local Codex app-server for that hook's exact current hash and
+4. asks the local Codex app-server for that hook's exact current hash and
    persists trust through Codex's configuration API;
-4. writes the device-scoped send token to the protected file below; and
-5. sends a test notification to the Rootshell app.
+5. writes the computer-scoped send token to the protected file below; and
+6. sends a test notification to the Rootshell app.
 
 ```text
 ~/.codex/rootshell-notify/config.json

@@ -1,7 +1,17 @@
 import { APNSError, sendCompletionPush } from "./apns.js";
-import { bearerToken, sha256, validSendToken } from "./crypto.js";
+import {
+  bearerToken,
+  base64URL,
+  makeSendToken,
+  randomBase64URL,
+  sha256,
+  validSendToken
+} from "./crypto.js";
 
 const maxRequestBytes = 16 * 1024;
+const installationLifetimeSeconds = 10 * 60;
+const installerURL = "https://raw.githubusercontent.com/Yorick-Ryu/rootshell/feature/async-codex-completion-push/plugins/rootshell-codex-notify/scripts/rootshell_codex_notify.py";
+const encoder = new TextEncoder();
 
 export default {
   async fetch(request, env) {
@@ -15,6 +25,13 @@ export default {
       }
       if (request.method === "DELETE" && url.pathname === "/v1/devices/current") {
         return removeDevice(request, env);
+      }
+      if (request.method === "POST" && url.pathname === "/v1/installations") {
+        return createInstallation(request, env, url.origin);
+      }
+      if (request.method === "GET") {
+        const match = url.pathname.match(/^\/i\/([A-Za-z0-9_-]{22})$/);
+        if (match) return redeemInstallation(env, url.origin, match[1]);
       }
       if (request.method === "POST" && url.pathname === "/v1/notifications/codex-complete") {
         return sendCodexCompletion(request, env);
@@ -68,6 +85,91 @@ async function removeDevice(request, env) {
   return json({ ok: true });
 }
 
+async function createInstallation(request, env, origin) {
+  const token = bearerToken(request);
+  if (!validSendToken(token)) return json({ error: "unauthorized" }, 401);
+
+  const deviceTokenHash = await sha256(token);
+  const code = randomBase64URL(16);
+  const codeHash = await sha256(code);
+  const now = Math.floor(Date.now() / 1000);
+  const expiresAt = now + installationLifetimeSeconds;
+  const results = await env.DB.batch([
+    env.DB.prepare("DELETE FROM push_install_sessions WHERE expires_at < ?")
+      .bind(now),
+    env.DB.prepare("DELETE FROM push_install_sessions WHERE device_token_hash = ?")
+      .bind(deviceTokenHash),
+    env.DB.prepare(`
+      INSERT INTO push_install_sessions (code_hash, device_token_hash, expires_at, created_at)
+      SELECT ?, token_hash, ?, ?
+      FROM push_devices
+      WHERE token_hash = ? AND enabled = 1
+    `).bind(codeHash, expiresAt, now, deviceTokenHash)
+  ]);
+  if (results[2]?.meta?.changes !== 1) return json({ error: "unauthorized" }, 401);
+
+  return json({
+    code,
+    expiresAt
+  }, 201);
+}
+
+async function redeemInstallation(env, origin, code) {
+  const codeHash = await sha256(code);
+  const senderToken = makeSendToken();
+  const senderHash = await sha256(senderToken);
+  const now = Math.floor(Date.now() / 1000);
+  const results = await env.DB.batch([
+    env.DB.prepare(`
+      INSERT INTO push_senders (sender_hash, device_token_hash, created_at)
+      SELECT ?, session.device_token_hash, ?
+      FROM push_install_sessions AS session
+      JOIN push_devices AS device ON device.token_hash = session.device_token_hash
+      WHERE session.code_hash = ? AND session.expires_at >= ? AND device.enabled = 1
+    `).bind(senderHash, now, codeHash, now),
+    env.DB.prepare("DELETE FROM push_install_sessions WHERE code_hash = ?")
+      .bind(codeHash),
+    env.DB.prepare("DELETE FROM push_install_sessions WHERE expires_at < ?")
+      .bind(now)
+  ]);
+  if (results[0]?.meta?.changes !== 1) {
+    return installationShellError("This Rootshell installation command has expired or was already used.");
+  }
+
+  const configuration = base64URL(encoder.encode(JSON.stringify({
+    gatewayUrl: origin,
+    token: senderToken
+  })));
+  return installationShell(configuration);
+}
+
+function installationShell(configuration) {
+  const shell = `#!/bin/sh
+set -eu
+rootshell_codex_home="\${CODEX_HOME:-\$HOME/.codex}"
+rootshell_notify_dir="\$rootshell_codex_home/rootshell-notify"
+install -d -m 700 "\$rootshell_notify_dir"
+curl -fsSL --proto '=https' '${installerURL}' -o "\$rootshell_notify_dir/rootshell_codex_notify.py"
+chmod 700 "\$rootshell_notify_dir/rootshell_codex_notify.py"
+python3 "\$rootshell_notify_dir/rootshell_codex_notify.py" --install-config-base64 '${configuration}' --send-test
+`;
+  return shellResponse(shell);
+}
+
+function installationShellError(message) {
+  return shellResponse(`#!/bin/sh\nprintf '%s\\n' '${message}' >&2\nexit 1\n`);
+}
+
+function shellResponse(shell) {
+  return new Response(shell, {
+    headers: {
+      "content-type": "text/x-shellscript; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff"
+    }
+  });
+}
+
 async function sendCodexCompletion(request, env) {
   const token = bearerToken(request);
   if (!validSendToken(token)) return json({ error: "unauthorized" }, 401);
@@ -76,13 +178,20 @@ async function sendCodexCompletion(request, env) {
 
   const eventId = string(body.eventId).slice(0, 128);
   if (!eventId) return json({ error: "event_id_required" }, 400);
-  const tokenHash = await sha256(token);
+  const presentedTokenHash = await sha256(token);
   const device = await env.DB.prepare(`
-    SELECT token_hash, apns_token, apns_topic, apns_environment, locale
-    FROM push_devices
-    WHERE token_hash = ? AND enabled = 1
-  `).bind(tokenHash).first();
+    SELECT device.token_hash, device.apns_token, device.apns_topic,
+           device.apns_environment, device.locale
+    FROM push_devices AS device
+    WHERE device.enabled = 1 AND device.token_hash = COALESCE(
+      (SELECT sender.device_token_hash
+       FROM push_senders AS sender
+       WHERE sender.sender_hash = ?),
+      ?
+    )
+  `).bind(presentedTokenHash, presentedTokenHash).first();
   if (!device) return json({ error: "unauthorized" }, 401);
+  const tokenHash = device.token_hash;
 
   const now = Math.floor(Date.now() / 1000);
   const inserted = await env.DB.prepare(`

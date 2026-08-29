@@ -73,6 +73,14 @@
 	<string>$(ROOTSHELL_LINODE_OAUTH_CLIENT_ID)</string>
 	<key>RootshellLinodeOAuthClientSecret</key>
 	<string>$(ROOTSHELL_LINODE_OAUTH_CLIENT_SECRET)</string>
+	<key>RootshellAPNSEnvironment</key>
+	<string>$(ROOTSHELL_APNS_ENVIRONMENT)</string>
+	<key>RootshellCloudKitEnabled</key>
+	<string>$(ROOTSHELL_CLOUDKIT_ENABLED)</string>
+	<key>RootshellCloudKitContainer</key>
+	<string>$(ROOTSHELL_CLOUDKIT_CONTAINER)</string>
+	<key>RootshellKeychainAccessGroup</key>
+	<string>$(DEVELOPMENT_TEAM).com.kk2.ghostty-ios</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSUserActivityTypes</key>
@@ -118,6 +126,16 @@
 					<string>rootshellbackup</string>
 				</array>
 			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Rootshell Tab Transfer</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.ghostty.rootshell.tab-transfer</string>
 		</dict>
 	</array>
 	<key>com.apple.developer.nfc.readersession.iso7816.select-identifiers</key>
