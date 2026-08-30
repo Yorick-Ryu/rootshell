@@ -22,11 +22,12 @@ extension Notification.Name {
 }
 
 /// A notification destination expressed in identities the local UI can
-/// resolve. Remote Codex hooks know tmux's pane ID and the owning gateway UUID,
-/// while local notifications already know the final tab and surface UUIDs.
+/// resolve. Remote Codex hooks know the originating terminal ID and, in tmux,
+/// the remote pane ID, while local notifications already know the final tab
+/// and surface UUIDs.
 nonisolated enum TerminalNotificationNavigationRoute: Equatable, Sendable {
     case surface(tabID: UUID?, surfaceID: UUID)
-    case tmuxPane(paneID: Int, gatewayUUID: UUID)
+    case tmuxPane(paneID: Int, terminalID: UUID)
 }
 
 /// Keeps a notification deep link alive until the terminal UI has restored.
@@ -44,8 +45,8 @@ final class TerminalNotificationNavigationCoordinator {
         route(.surface(tabID: tabID, surfaceID: surfaceID))
     }
 
-    func route(tmuxPaneID: Int, gatewayUUID: UUID) {
-        route(.tmuxPane(paneID: tmuxPaneID, gatewayUUID: gatewayUUID))
+    func route(tmuxPaneID: Int, terminalID: UUID) {
+        route(.tmuxPane(paneID: tmuxPaneID, terminalID: terminalID))
     }
 
     private func route(_ route: TerminalNotificationNavigationRoute) {
@@ -475,25 +476,25 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
         }
 
         if categoryId == Self.codexCompletionCategory {
-            let surfaceID = (userInfo["surface_id"] as? String).flatMap(UUID.init(uuidString:))
-
-            if let tmuxPaneID = Self.parseTmuxPaneID(userInfo["tmux_pane_id"]),
-               let surfaceID {
-                // In tmux, surface_id identifies the SSH gateway and only
-                // disambiguates the remote pane from other tmux servers.
-                Task { @MainActor in
-                    TerminalNotificationNavigationCoordinator.shared.route(
-                        tmuxPaneID: tmuxPaneID,
-                        gatewayUUID: surfaceID
-                    )
+            let tmuxPaneID = Self.parseTmuxPaneID(userInfo["tmux_pane_id"])
+            let terminalID = (userInfo["terminal_id"] as? String)
+                .flatMap(UUID.init(uuidString:))
+            if let tmuxPaneID {
+                if let terminalID {
+                    Task { @MainActor in
+                        TerminalNotificationNavigationCoordinator.shared.route(
+                            tmuxPaneID: tmuxPaneID,
+                            terminalID: terminalID
+                        )
+                    }
                 }
-            } else if let surfaceID {
+            } else if let terminalID {
                 // Outside tmux, the hook inherits the real TerminalView UUID.
                 // The tab ID is app-local, so resolve the surface across tabs.
                 Task { @MainActor in
                     TerminalNotificationNavigationCoordinator.shared.route(
                         tabID: nil,
-                        surfaceID: surfaceID
+                        surfaceID: terminalID
                     )
                 }
             }

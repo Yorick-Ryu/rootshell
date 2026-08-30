@@ -15,8 +15,8 @@ replies, conversation history, or command execution.
   accepted only to build the APNs alert. They are redacted again,
   length-limited, and never stored.
 - When Codex runs inside a Rootshell tmux terminal, its `TMUX_PANE` identifier
-  and Rootshell gateway UUID are forwarded in the APNs payload so the app can
-  resolve the projected local pane after a tap. They are never stored;
+  and Rootshell terminal ID are forwarded as `tmux_pane_id` and `terminal_id`
+  so the app can resolve the projected local pane after a tap. They are never stored;
   notifications from other terminals simply open the app.
 - Only `(send-token hash, turn id, timestamp)` is retained for two days to
   make retries idempotent.

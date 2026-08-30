@@ -17,16 +17,34 @@ test("completion payload matches the previous title and body style", () => {
       sessionId: "session-1",
       title: "Notification styling",
       summary: "Finished the implementation. api_key=secret",
-      surfaceId: "12345678-1234-4abc-8def-1234567890ab",
-      tmuxPaneId: "%0"
+      tmuxPaneId: "%0",
+      terminalId: "12345678-1234-4abc-8def-1234567890ab"
     }
   );
   assert.equal(payload.aps.alert.title, "Notification styling");
   assert.equal("subtitle" in payload.aps.alert, false);
   assert.equal(payload.aps.alert.body, "Finished the implementation. api_key=[redacted]");
   assert.equal(payload.rootshell_kind, "codex_completion");
-  assert.equal(payload.surface_id, "12345678-1234-4abc-8def-1234567890ab");
   assert.equal(payload.tmux_pane_id, "%0");
+  assert.equal(
+    payload.terminal_id,
+    "12345678-1234-4abc-8def-1234567890ab"
+  );
+});
+
+test("plain terminal payload carries its terminal identity", () => {
+  const payload = completionPayload(
+    { locale: "en" },
+    {
+      eventId: "turn-plain",
+      sessionId: "session-plain",
+      title: "Task complete",
+      summary: "Done",
+      terminalId: "12345678-1234-4abc-8def-1234567890ab"
+    }
+  );
+  assert.equal(payload.terminal_id, "12345678-1234-4abc-8def-1234567890ab");
+  assert.equal("tmux_pane_id" in payload, false);
 });
 
 test("completion text is truncated to the APNs 4096-byte limit", () => {

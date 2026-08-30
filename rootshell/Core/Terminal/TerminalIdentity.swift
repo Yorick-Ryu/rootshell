@@ -46,11 +46,11 @@ enum TerminalIdentity: Sendable {
     /// `LC_*` namespace as `LC_TERMINAL` for the same reason: stock
     /// `ssh_config` sends `LC_*` and stock `sshd_config` accepts it. A server
     /// that strips it fails nothing, the pane simply shows no project.
-    nonisolated static let paneTokenVariable = "LC_ROOTSHELL_PANE"
+    nonisolated static let terminalIDVariable = "LC_ROOTSHELL_TERMINAL_ID"
 
     /// `forwardedVariables` plus the pane token for a specific pane.
     nonisolated static func forwardedVariables(paneToken: String?) -> [(name: String, value: String)] {
         guard let paneToken, !paneToken.isEmpty else { return forwardedVariables }
-        return forwardedVariables + [(paneTokenVariable, paneToken)]
+        return forwardedVariables + [(terminalIDVariable, paneToken)]
     }
 }

@@ -89,7 +89,7 @@ nonisolated enum ProjectProbeCommand {
         // prints the environment inline and `lsof` reports the cwd. Both are
         // restricted to our own processes, which is exactly the scope wanted.
         if let paneToken, !paneToken.isEmpty {
-            let needle = singleQuoted("\(TerminalIdentity.paneTokenVariable)=\(paneToken)")
+            let needle = singleQuoted("\(TerminalIdentity.terminalIDVariable)=\(paneToken)")
             script += " printf '::CWD_\(nonce)::\\n';"
             script += " _d='';"
 

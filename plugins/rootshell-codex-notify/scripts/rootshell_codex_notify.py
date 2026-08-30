@@ -254,8 +254,11 @@ def rootshell_tmux_pane_id() -> str:
     return candidate if re.fullmatch(r"%[0-9]+", candidate) else ""
 
 
-def tmux_session_surface_id(pane_id: str) -> str:
-    """Read Rootshell's gateway UUID from the pane's tmux session."""
+TERMINAL_ID_VARIABLE = "LC_ROOTSHELL_TERMINAL_ID"
+
+
+def tmux_session_terminal_id(pane_id: str) -> str:
+    """Read Rootshell's terminal ID from the pane's tmux session."""
     try:
         result = subprocess.run(
             [
@@ -263,7 +266,7 @@ def tmux_session_surface_id(pane_id: str) -> str:
                 "show-environment",
                 "-t",
                 pane_id,
-                "LC_ROOTSHELL_PANE",
+                TERMINAL_ID_VARIABLE,
             ],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -275,18 +278,17 @@ def tmux_session_surface_id(pane_id: str) -> str:
         return ""
     if result.returncode != 0:
         return ""
-    prefix = "LC_ROOTSHELL_PANE="
+    prefix = f"{TERMINAL_ID_VARIABLE}="
     value = text(result.stdout)
     return value[len(prefix):] if value.startswith(prefix) else ""
 
 
-def rootshell_surface_id() -> str:
-    """Return the Rootshell gateway UUID available to this terminal."""
-    candidate = text(os.environ.get("LC_ROOTSHELL_PANE"))
-    if not candidate:
-        pane_id = rootshell_tmux_pane_id()
-        if pane_id:
-            candidate = tmux_session_surface_id(pane_id)
+def rootshell_terminal_id(tmux_pane_id: str = "") -> str:
+    """Return the Rootshell TerminalView UUID for this remote terminal."""
+    if tmux_pane_id:
+        candidate = tmux_session_terminal_id(tmux_pane_id)
+    else:
+        candidate = text(os.environ.get(TERMINAL_ID_VARIABLE))
     try:
         return str(uuid.UUID(candidate))
     except ValueError:
@@ -316,12 +318,12 @@ def send(payload: dict[str, Any], config: dict[str, Any]) -> None:
         "title": title,
         "summary": summary,
     }
-    surface_id = rootshell_surface_id()
-    if surface_id:
-        body["surfaceId"] = surface_id
     tmux_pane_id = rootshell_tmux_pane_id()
     if tmux_pane_id:
         body["tmuxPaneId"] = tmux_pane_id
+    terminal_id = rootshell_terminal_id(tmux_pane_id)
+    if terminal_id:
+        body["terminalId"] = terminal_id
     request = urllib.request.Request(
         f"{gateway_url}/v1/notifications/codex-complete",
         data=json.dumps(body, ensure_ascii=False).encode("utf-8"),

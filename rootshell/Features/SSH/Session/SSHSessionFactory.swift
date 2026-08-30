@@ -16,7 +16,7 @@ enum SSHSessionFactory {
     ///   - config: The SSH configuration
     /// - Returns: A CitadelSSHSession for all SSH connections
     ///   - paneToken: Stable identifier for the pane this session drives,
-    ///     forwarded as `LC_ROOTSHELL_PANE` so an out-of-band probe can tell
+    ///     forwarded as `LC_ROOTSHELL_TERMINAL_ID` so an out-of-band probe can tell
     ///     which remote process belongs to it.
     static func createSession(
         pty: TerminalPTY,

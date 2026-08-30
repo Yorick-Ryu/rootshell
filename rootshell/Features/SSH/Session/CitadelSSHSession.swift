@@ -229,7 +229,7 @@ final class CitadelSSHSession: SSHTerminalSession {
         onStateChange?(state)
     }
 
-    /// Stable per-pane token forwarded as `LC_ROOTSHELL_PANE`, so an
+    /// Stable per-pane token forwarded as `LC_ROOTSHELL_TERMINAL_ID`, so an
     /// out-of-band probe on this same connection can tell WHICH remote process
     /// belongs to this pane. Set before `start()`; nil forwards nothing.
     /// (id=agent-project)

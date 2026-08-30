@@ -42,19 +42,22 @@ class HookTests(unittest.TestCase):
             "cwd": "/work/rootshell",
             "last_assistant_message": "Finished the change. token=secret-value",
         }
-        with patch.dict(
-            HOOK.os.environ,
-            {
-                "LC_ROOTSHELL_PANE": "12345678-1234-4abc-8def-1234567890ab",
-                "TMUX_PANE": "%0",
-            },
-        ):
-            with patch.object(HOOK, "conversation_title", return_value="通知样式调整"):
-                with patch.object(HOOK.urllib.request, "urlopen", side_effect=open_request):
-                    HOOK.send(payload, {
-                        "gatewayUrl": "https://push.example.com",
-                        "token": f"rsp_{'A' * 43}",
-                    })
+        tmux_identity = HOOK.subprocess.CompletedProcess(
+            args=[],
+            returncode=0,
+            stdout=(
+                "LC_ROOTSHELL_TERMINAL_ID="
+                "12345678-1234-4abc-8def-1234567890ab\n"
+            ),
+        )
+        with patch.dict(HOOK.os.environ, {"TMUX_PANE": "%0"}, clear=True):
+            with patch.object(HOOK.subprocess, "run", return_value=tmux_identity):
+                with patch.object(HOOK, "conversation_title", return_value="通知样式调整"):
+                    with patch.object(HOOK.urllib.request, "urlopen", side_effect=open_request):
+                        HOOK.send(payload, {
+                            "gatewayUrl": "https://push.example.com",
+                            "token": f"rsp_{'A' * 43}",
+                        })
 
         body = json.loads(captured["request"].data)
         self.assertEqual(body, {
@@ -62,19 +65,23 @@ class HookTests(unittest.TestCase):
             "sessionId": "session-456",
             "title": "通知样式调整",
             "summary": "Finished the change. token=[redacted]",
-            "surfaceId": "12345678-1234-4abc-8def-1234567890ab",
             "tmuxPaneId": "%0",
+            "terminalId": "12345678-1234-4abc-8def-1234567890ab",
         })
         self.assertLessEqual(captured["timeout"], 12)
 
-    def test_invalid_rootshell_pane_is_not_sent(self):
+    def test_invalid_terminal_id_is_not_sent(self):
         captured = {}
 
         def open_request(request, timeout):
             captured["request"] = request
             return Response()
 
-        with patch.dict(HOOK.os.environ, {"LC_ROOTSHELL_PANE": "not-a-uuid"}):
+        with patch.dict(
+            HOOK.os.environ,
+            {"LC_ROOTSHELL_TERMINAL_ID": "not-a-uuid"},
+            clear=True,
+        ):
             with patch.object(HOOK.urllib.request, "urlopen", side_effect=open_request):
                 HOOK.send(
                     {"turn_id": "turn-123", "last_assistant_message": "Done"},
@@ -84,21 +91,49 @@ class HookTests(unittest.TestCase):
                     },
                 )
 
-        self.assertNotIn("surfaceId", json.loads(captured["request"].data))
+        self.assertNotIn("terminalId", json.loads(captured["request"].data))
 
-    def test_tmux_session_recovers_missing_rootshell_pane(self):
+    def test_plain_terminal_sends_terminal_id(self):
+        captured = {}
+
+        def open_request(request, timeout):
+            captured["request"] = request
+            return Response()
+
+        with patch.dict(
+            HOOK.os.environ,
+            {"LC_ROOTSHELL_TERMINAL_ID": "12345678-1234-4abc-8def-1234567890ab"},
+            clear=True,
+        ):
+            with patch.object(HOOK.urllib.request, "urlopen", side_effect=open_request):
+                HOOK.send(
+                    {"turn_id": "turn-123", "last_assistant_message": "Done"},
+                    {
+                        "gatewayUrl": "https://push.example.com",
+                        "token": f"rsp_{'A' * 43}",
+                    },
+                )
+
+        body = json.loads(captured["request"].data)
+        self.assertEqual(
+            body["terminalId"],
+            "12345678-1234-4abc-8def-1234567890ab",
+        )
+        self.assertNotIn("tmuxPaneId", body)
+
+    def test_tmux_session_provides_terminal_id(self):
         result = HOOK.subprocess.CompletedProcess(
             args=[],
             returncode=0,
             stdout=(
-                "LC_ROOTSHELL_PANE="
+                "LC_ROOTSHELL_TERMINAL_ID="
                 "12345678-1234-4abc-8def-1234567890ab\n"
             ),
         )
         with patch.dict(HOOK.os.environ, {"TMUX_PANE": "%7"}, clear=True):
             with patch.object(HOOK.subprocess, "run", return_value=result) as run:
                 self.assertEqual(
-                    HOOK.rootshell_surface_id(),
+                    HOOK.rootshell_terminal_id("%7"),
                     "12345678-1234-4abc-8def-1234567890ab",
                 )
 
@@ -108,7 +143,7 @@ class HookTests(unittest.TestCase):
                 "show-environment",
                 "-t",
                 "%7",
-                "LC_ROOTSHELL_PANE",
+                "LC_ROOTSHELL_TERMINAL_ID",
             ],
             stdout=HOOK.subprocess.PIPE,
             stderr=HOOK.subprocess.DEVNULL,
@@ -124,7 +159,37 @@ class HookTests(unittest.TestCase):
                 "run",
                 side_effect=HOOK.subprocess.TimeoutExpired("tmux", 1),
             ):
-                self.assertEqual(HOOK.rootshell_surface_id(), "")
+                self.assertEqual(HOOK.rootshell_terminal_id("%7"), "")
+
+    def test_tmux_uses_session_identity_not_inherited_identity(self):
+        captured = {}
+
+        def open_request(request, timeout):
+            captured["request"] = request
+            return Response()
+
+        missing = HOOK.subprocess.CompletedProcess(args=[], returncode=1, stdout="")
+        with patch.dict(
+            HOOK.os.environ,
+            {
+                "TMUX_PANE": "%7",
+                "LC_ROOTSHELL_TERMINAL_ID": "12345678-1234-4abc-8def-1234567890ab",
+            },
+            clear=True,
+        ):
+            with patch.object(HOOK.subprocess, "run", return_value=missing):
+                with patch.object(HOOK.urllib.request, "urlopen", side_effect=open_request):
+                    HOOK.send(
+                        {"turn_id": "turn-123", "last_assistant_message": "Done"},
+                        {
+                            "gatewayUrl": "https://push.example.com",
+                            "token": f"rsp_{'A' * 43}",
+                        },
+                    )
+
+        body = json.loads(captured["request"].data)
+        self.assertEqual(body["tmuxPaneId"], "%7")
+        self.assertNotIn("terminalId", body)
 
     def test_invalid_tmux_pane_is_not_sent(self):
         captured = {}

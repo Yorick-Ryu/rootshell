@@ -159,10 +159,10 @@ extension MainView {
     }
 
     /// Resolve a remote tmux pane identity to the real projected TerminalView.
-    /// Pane IDs are only server-local, so the gateway UUID disambiguates two
-    /// active gateways that both happen to expose (for example) pane `%0`.
+    /// Pane IDs are only server-local, so the terminal ID disambiguates
+    /// two active tmux connections that both happen to expose pane `%0`.
     @discardableResult
-    func navigateToTerminal(tmuxPaneID: Int, gatewayUUID: UUID) -> Bool {
+    func navigateToTerminal(tmuxPaneID: Int, terminalID: UUID) -> Bool {
         var matches: [(tabID: UUID, surfaceID: UUID)] = []
 
         for tab in terminals {
@@ -170,7 +170,7 @@ extension MainView {
                 guard let terminal = pane.asTerminal,
                       let binding = terminal.tmuxPaneBinding,
                       binding.paneId == tmuxPaneID else { continue }
-                if binding.parentUUID != gatewayUUID { continue }
+                if binding.parentUUID != terminalID { continue }
                 matches.append((tab.id, terminal.uuid))
             }
         }
@@ -178,7 +178,7 @@ extension MainView {
         guard matches.count == 1, let match = matches.first else {
             if matches.count > 1 {
                 Ghostty.logger.warning(
-                    "Cannot navigate to tmux pane %\(tmuxPaneID): \(matches.count) matching gateways"
+                    "Cannot navigate to tmux pane %\(tmuxPaneID): \(matches.count) matching terminals"
                 )
             } else {
                 Ghostty.logger.info("Cannot navigate to tmux pane %\(tmuxPaneID): projected pane not found")
@@ -198,8 +198,11 @@ extension MainView {
                     || navigateToTerminal(surfaceID: surfaceID)
             }
             return navigateToTerminal(surfaceID: surfaceID)
-        case let .tmuxPane(paneID, gatewayUUID):
-            return navigateToTerminal(tmuxPaneID: paneID, gatewayUUID: gatewayUUID)
+        case let .tmuxPane(paneID, terminalID):
+            return navigateToTerminal(
+                tmuxPaneID: paneID,
+                terminalID: terminalID
+            )
         }
     }
 

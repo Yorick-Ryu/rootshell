@@ -200,13 +200,14 @@ async function sendCodexCompletion(request, env) {
   `).bind(tokenHash, eventId, now).run();
   if (!inserted.meta?.changes) return json({ accepted: true, duplicate: true }, 202);
 
+  const paneId = tmuxPaneId(body.tmuxPaneId);
   const event = {
     eventId,
     sessionId: string(body.sessionId).slice(0, 128),
     title: string(body.title).slice(0, 160),
     summary: string(body.summary).slice(0, 500),
-    surfaceId: uuid(body.surfaceId),
-    tmuxPaneId: tmuxPaneId(body.tmuxPaneId)
+    terminalId: uuid(body.terminalId),
+    tmuxPaneId: paneId,
   };
 
   try {
