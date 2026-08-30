@@ -86,6 +86,46 @@ class HookTests(unittest.TestCase):
 
         self.assertNotIn("surfaceId", json.loads(captured["request"].data))
 
+    def test_tmux_session_recovers_missing_rootshell_pane(self):
+        result = HOOK.subprocess.CompletedProcess(
+            args=[],
+            returncode=0,
+            stdout=(
+                "LC_ROOTSHELL_PANE="
+                "12345678-1234-4abc-8def-1234567890ab\n"
+            ),
+        )
+        with patch.dict(HOOK.os.environ, {"TMUX_PANE": "%7"}, clear=True):
+            with patch.object(HOOK.subprocess, "run", return_value=result) as run:
+                self.assertEqual(
+                    HOOK.rootshell_surface_id(),
+                    "12345678-1234-4abc-8def-1234567890ab",
+                )
+
+        run.assert_called_once_with(
+            [
+                "tmux",
+                "show-environment",
+                "-t",
+                "%7",
+                "LC_ROOTSHELL_PANE",
+            ],
+            stdout=HOOK.subprocess.PIPE,
+            stderr=HOOK.subprocess.DEVNULL,
+            text=True,
+            timeout=HOOK.TMUX_ENV_TIMEOUT_SECONDS,
+            check=False,
+        )
+
+    def test_tmux_session_query_failure_is_fail_open(self):
+        with patch.dict(HOOK.os.environ, {"TMUX_PANE": "%7"}, clear=True):
+            with patch.object(
+                HOOK.subprocess,
+                "run",
+                side_effect=HOOK.subprocess.TimeoutExpired("tmux", 1),
+            ):
+                self.assertEqual(HOOK.rootshell_surface_id(), "")
+
     def test_invalid_tmux_pane_is_not_sent(self):
         captured = {}
 

@@ -125,6 +125,7 @@ extension TmuxController {
         currentSessionId = id
         currentSessionName = name
         TmuxDebugLogger.shared.event("SESSION", "attached id=\(id) name=\(TmuxDebugLogger.redact(name))")
+        publishNotificationGatewayIdentity(forSessionId: id)
         if let connectionKey {
             TmuxGatewaySessionStore.setLastSessionName(name, forConnection: connectionKey)
         }
@@ -144,6 +145,27 @@ extension TmuxController {
             NotificationCenter.default.post(
                 name: .tmuxAttachedSessionDidChange,
                 object: ownerTerminalUUIDForNotifications)
+        }
+    }
+
+    /// Make the app-local gateway identity queryable from existing panes. A
+    /// running pane cannot have its process environment rewritten, so the
+    /// remote notification hook reads this value with `show-environment`.
+    private func publishNotificationGatewayIdentity(forSessionId sessionId: Int) {
+        let gatewayUUID = ownerTerminalUUIDForNotifications.uuidString
+        Task { @MainActor [weak self] in
+            guard let self, self.currentSessionId == sessionId else { return }
+            do {
+                _ = try await self.sendCommandWithReply(
+                    "set-environment -t \"$\(sessionId)\" LC_ROOTSHELL_PANE \"\(gatewayUUID)\""
+                )
+            } catch {
+                let message = (error as? TmuxCommandError)?.errorDescription ?? "\(error)"
+                TmuxDebugLogger.shared.event(
+                    "SESSION",
+                    "notification gateway publish failed: \(message)"
+                )
+            }
         }
     }
 

@@ -26,7 +26,7 @@ extension Notification.Name {
 /// while local notifications already know the final tab and surface UUIDs.
 nonisolated enum TerminalNotificationNavigationRoute: Equatable, Sendable {
     case surface(tabID: UUID?, surfaceID: UUID)
-    case tmuxPane(paneID: Int, gatewayUUID: UUID?)
+    case tmuxPane(paneID: Int, gatewayUUID: UUID)
 }
 
 /// Keeps a notification deep link alive until the terminal UI has restored.
@@ -44,7 +44,7 @@ final class TerminalNotificationNavigationCoordinator {
         route(.surface(tabID: tabID, surfaceID: surfaceID))
     }
 
-    func route(tmuxPaneID: Int, gatewayUUID: UUID?) {
+    func route(tmuxPaneID: Int, gatewayUUID: UUID) {
         route(.tmuxPane(paneID: tmuxPaneID, gatewayUUID: gatewayUUID))
     }
 
@@ -477,7 +477,8 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
         if categoryId == Self.codexCompletionCategory {
             let surfaceID = (userInfo["surface_id"] as? String).flatMap(UUID.init(uuidString:))
 
-            if let tmuxPaneID = Self.parseTmuxPaneID(userInfo["tmux_pane_id"]) {
+            if let tmuxPaneID = Self.parseTmuxPaneID(userInfo["tmux_pane_id"]),
+               let surfaceID {
                 // In tmux, surface_id identifies the SSH gateway and only
                 // disambiguates the remote pane from other tmux servers.
                 Task { @MainActor in

@@ -162,7 +162,7 @@ extension MainView {
     /// Pane IDs are only server-local, so the gateway UUID disambiguates two
     /// active gateways that both happen to expose (for example) pane `%0`.
     @discardableResult
-    func navigateToTerminal(tmuxPaneID: Int, gatewayUUID: UUID?) -> Bool {
+    func navigateToTerminal(tmuxPaneID: Int, gatewayUUID: UUID) -> Bool {
         var matches: [(tabID: UUID, surfaceID: UUID)] = []
 
         for tab in terminals {
@@ -170,7 +170,7 @@ extension MainView {
                 guard let terminal = pane.asTerminal,
                       let binding = terminal.tmuxPaneBinding,
                       binding.paneId == tmuxPaneID else { continue }
-                if let gatewayUUID, binding.parentUUID != gatewayUUID { continue }
+                if binding.parentUUID != gatewayUUID { continue }
                 matches.append((tab.id, terminal.uuid))
             }
         }

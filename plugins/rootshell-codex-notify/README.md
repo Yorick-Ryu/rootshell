@@ -43,6 +43,8 @@ body. It removes Markdown, links, and code blocks, redacts common credential
 forms, and limits the title to 72 characters and the body to 200 characters.
 It never sends the prompt, terminal output, or commands. When Codex runs in a
 Rootshell tmux pane, the hook also forwards `TMUX_PANE` and the Rootshell
-gateway UUID already present in `LC_ROOTSHELL_PANE`. Rootshell resolves those
-remote identifiers to the projected local pane when the notification is
-tapped. Other terminal apps simply open Rootshell.
+gateway UUID. Existing panes recover that UUID from the tmux session when it
+is absent from the process environment. Rootshell resolves those remote
+identifiers to the projected local pane when the notification is tapped.
+Other terminal apps simply open Rootshell. See [BOUNDARIES.md](BOUNDARIES.md)
+for the known routing limits.

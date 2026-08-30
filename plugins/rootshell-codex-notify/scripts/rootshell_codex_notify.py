@@ -39,6 +39,7 @@ DEFAULT_TIMEOUT_SECONDS = 8
 MAX_TITLE_CHARS = 72
 MAX_MESSAGE_CHARS = 200
 RPC_TIMEOUT_SECONDS = 15
+TMUX_ENV_TIMEOUT_SECONDS = 1
 STATE_DB = CODEX_HOME / "state_5.sqlite"
 TOKEN_PATTERN = re.compile(r"rsp_[A-Za-z0-9_-]{43}")
 SECRET_PATTERNS = (
@@ -247,21 +248,49 @@ def notification_text(payload: dict[str, Any]) -> tuple[str, str]:
     return title, message
 
 
-def rootshell_surface_id() -> str:
-    """Return the Rootshell gateway UUID inherited by Codex, when available."""
-    candidate = text(os.environ.get("LC_ROOTSHELL_PANE"))
-    if not candidate:
-        return ""
-    try:
-        return str(uuid.UUID(candidate))
-    except ValueError:
-        return ""
-
-
 def rootshell_tmux_pane_id() -> str:
     """Return tmux's pane identifier (for example, %0), when available."""
     candidate = text(os.environ.get("TMUX_PANE"))
     return candidate if re.fullmatch(r"%[0-9]+", candidate) else ""
+
+
+def tmux_session_surface_id(pane_id: str) -> str:
+    """Read Rootshell's gateway UUID from the pane's tmux session."""
+    try:
+        result = subprocess.run(
+            [
+                "tmux",
+                "show-environment",
+                "-t",
+                pane_id,
+                "LC_ROOTSHELL_PANE",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=TMUX_ENV_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    if result.returncode != 0:
+        return ""
+    prefix = "LC_ROOTSHELL_PANE="
+    value = text(result.stdout)
+    return value[len(prefix):] if value.startswith(prefix) else ""
+
+
+def rootshell_surface_id() -> str:
+    """Return the Rootshell gateway UUID available to this terminal."""
+    candidate = text(os.environ.get("LC_ROOTSHELL_PANE"))
+    if not candidate:
+        pane_id = rootshell_tmux_pane_id()
+        if pane_id:
+            candidate = tmux_session_surface_id(pane_id)
+    try:
+        return str(uuid.UUID(candidate))
+    except ValueError:
+        return ""
 
 
 def send(payload: dict[str, Any], config: dict[str, Any]) -> None:
