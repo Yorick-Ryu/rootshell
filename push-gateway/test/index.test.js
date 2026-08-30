@@ -139,6 +139,10 @@ test("installation command is short, device-scoped, and redeemable only once", a
   assert.equal(scriptResponse.status, 200);
   assert.equal(scriptResponse.headers.get("cache-control"), "no-store");
   const script = await scriptResponse.text();
+  assert.match(
+    script,
+    /raw\.githubusercontent\.com\/Yorick-Ryu\/rootshell\/main\/plugins\/rootshell-codex-notify\/scripts\/rootshell_codex_notify\.py/
+  );
   const encoded = script.match(/--install-config-base64 '([^']+)'/)[1];
   const config = JSON.parse(Buffer.from(encoded, "base64url").toString());
   assert.equal(config.gatewayUrl, "https://rootshell.tofly.app");

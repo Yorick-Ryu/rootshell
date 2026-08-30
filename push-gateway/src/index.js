@@ -10,7 +10,7 @@ import {
 
 const maxRequestBytes = 16 * 1024;
 const installationLifetimeSeconds = 10 * 60;
-const installerURL = "https://raw.githubusercontent.com/Yorick-Ryu/rootshell/feature/async-codex-completion-push/plugins/rootshell-codex-notify/scripts/rootshell_codex_notify.py";
+const installerURL = "https://raw.githubusercontent.com/Yorick-Ryu/rootshell/main/plugins/rootshell-codex-notify/scripts/rootshell_codex_notify.py";
 const encoder = new TextEncoder();
 
 export default {
